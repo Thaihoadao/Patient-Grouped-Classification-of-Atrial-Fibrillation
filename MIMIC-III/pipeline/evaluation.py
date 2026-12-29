@@ -9,7 +9,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 from sklearn.base import clone
-from sklearn.ensemble import RandomForestClassifier
+from sklearn.ensemble import HistGradientBoostingClassifier, RandomForestClassifier
 from sklearn.impute import SimpleImputer
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import average_precision_score, confusion_matrix, roc_auc_score
@@ -121,6 +121,11 @@ def nested_grid(model: str):
             random_state=RANDOM_SEED, n_jobs=-1)))
         grid = {"estimator__max_features": ["sqrt", 0.5],
                 "estimator__min_samples_leaf": [2, 10, 40]}
+    elif model == "gradient_boosting":
+        steps.append(("estimator", HistGradientBoostingClassifier(
+            class_weight="balanced", random_state=RANDOM_SEED)))
+        grid = {"estimator__learning_rate": [0.03, 0.1],
+                "estimator__max_leaf_nodes": [4, 8, 31]}
     elif model == "svm":
         steps += [("scaler", StandardScaler()),
                   ("estimator", SVC(class_weight="balanced"))]

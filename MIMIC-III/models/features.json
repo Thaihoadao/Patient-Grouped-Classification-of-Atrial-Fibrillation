@@ -1,0 +1,35 @@
+{
+ "ppg20": [
+  "mean",
+  "std",
+  "rms",
+  "pp_peaks_count",
+  "pp_interval_mean_s",
+  "pp_interval_std_s",
+  "sample_entropy",
+  "ar_1",
+  "ar_2",
+  "ar_3",
+  "ar_4",
+  "env_mean",
+  "env_std",
+  "phase_sin_mean",
+  "phase_cos_mean",
+  "inst_freq_mean_hz",
+  "inst_freq_std_hz",
+  "peak_frequency_hz",
+  "total_power",
+  "spectral_entropy"
+ ],
+ "ppg9": [
+  "pp_mean_s",
+  "pp_cv",
+  "pp_nrmssd",
+  "pp_tpr",
+  "band_spectral_entropy",
+  "band_peak_hz",
+  "waveform_sampen",
+  "envelope_cv",
+  "inst_freq_sd_hz"
+ ]
+}

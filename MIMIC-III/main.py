@@ -14,7 +14,7 @@ from pipeline import (
 STAGE_ORDER = (
     "cohort", "preprocess", "features", "refined_features", "ecg_check", "visualization",
     "statistics", "patient_statistics", "machine_learning", "evaluation",
-    "nested", "paper_figures", "benchmark",
+    "nested", "extra_models", "paper_figures", "export_models", "benchmark",
 )
 ALIASES = {
     "prep": "preprocess",
@@ -94,6 +94,12 @@ def run(stages, archive_dir, output_dir, force_stages=(),
             evaluation.run(output_dir)
         elif stage == "nested":
             evaluation.run_nested(output_dir)
+        elif stage == "extra_models":
+            from pipeline import extra_models
+            extra_models.run(archive_dir, output_dir)
+        elif stage == "export_models":
+            from pipeline import saved_models
+            saved_models.export(archive_dir, output_dir)
         elif stage == "paper_figures":
             paper_figures.run(archive_dir, output_dir)
         elif stage == "benchmark":

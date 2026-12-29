@@ -1,4 +1,7 @@
-"""All figures of the paper, drawn from saved outputs and the raw recordings."""
+"""Figs. 2-7 of the paper, drawn from saved outputs and the raw recordings.
+
+Fig. 1 is a draw.io drawing, see paper/fig1_methods.drawio.
+"""
 from pathlib import Path
 
 import matplotlib
@@ -35,7 +38,7 @@ def style():
 
 
 def letter(ax, text, dx=-0.14, dy=1.03):
-    ax.text(dx, dy, text, transform=ax.transAxes, fontsize=9, fontweight="bold", va="bottom")
+    ax.text(dx, dy, f"({text})", transform=ax.transAxes, fontsize=9, va="bottom")
 
 
 def fig_signals(archive_dir=ARCHIVE_DIR):
@@ -78,7 +81,7 @@ def fig_signals(archive_dir=ARCHIVE_DIR):
         ax.set(xlabel="Frequency (Hz)", ylabel="PSD (1/Hz)" if col == 0 else "",
                xlim=(0, 8.1), ylim=(1e-5, 10))
     for ax, l in zip(axes[:, 0], "abc"):
-        letter(ax, l, dx=-0.13)
+        letter(ax, l, dx=-0.17, dy=1.05)
     return fig
 
 
@@ -258,10 +261,10 @@ def fig_importance(output_dir=OUTPUT_DIR):
 
 
 FIGURES = {
-    "fig1_signals": fig_signals, "fig2_patient_features": fig_patient_features,
-    "fig3_auc": fig_auc, "fig4_protocol": fig_protocol,
-    "fig5_patients": fig_patients, "fig6_failures": fig_failures,
-    "fig7_importance": fig_importance,
+    "fig2_signals": fig_signals,
+    "fig3_patient_features": fig_patient_features, "fig4_auc": fig_auc,
+    "fig5_protocol": fig_protocol, "fig6_patients": fig_patients,
+    "fig7_failures": fig_failures, "importance_not_in_paper": fig_importance,
 }
 
 

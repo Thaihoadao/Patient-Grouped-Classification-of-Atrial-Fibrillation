@@ -5,7 +5,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import seaborn as sns
-from sklearn.ensemble import RandomForestClassifier
+from sklearn.ensemble import HistGradientBoostingClassifier, RandomForestClassifier
 from sklearn.impute import SimpleImputer
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import (
@@ -20,6 +20,8 @@ from sklearn.svm import SVC
 from pipeline.config import CV_SPLITS, FEATURES, OUTPUT_DIR, RANDOM_SEED
 
 AVAILABLE_MODELS = ("logistic_regression", "random_forest", "svm")
+# Added after the results of the three models above were known (see extra_models.py).
+EXTRA_MODELS = ("gradient_boosting",)
 
 
 def make_model(name: str) -> Pipeline:
@@ -43,8 +45,15 @@ def make_model(name: str) -> Pipeline:
             n_estimators=300, class_weight="balanced_subsample",
             min_samples_leaf=2, n_jobs=-1, random_state=RANDOM_SEED,
         )))
+    elif name == "gradient_boosting":
+        # Library defaults: 100 trees, learning rate 0.1, at most 31 leaves.
+        steps.append(("estimator", HistGradientBoostingClassifier(
+            class_weight="balanced", random_state=RANDOM_SEED,
+        )))
     else:
-        raise ValueError(f"Unknown model '{name}'. Choose from {AVAILABLE_MODELS}.")
+        raise ValueError(
+            f"Unknown model '{name}'. Choose from {AVAILABLE_MODELS + EXTRA_MODELS}."
+        )
     return Pipeline(steps)
 
 

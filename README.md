@@ -31,7 +31,7 @@ attribution to the dataset authors apply to them too.
 cd MIMIC-III
 python -m venv .venv && source .venv/bin/activate     # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-python main.py                                        # everything, about 35 min on 2 cores
+python main.py                                        # everything, about 70 min on 2 cores
 ```
 
 Single stages, for example `python main.py --stages patient_statistics,paper_figures`:
@@ -41,11 +41,13 @@ Single stages, for example `python main.py --stages patient_statistics,paper_fig
 | `cohort`, `preprocess`, `features` | `epoch_features.csv` | PPG-20 baseline features |
 | `refined_features` | `refined_features.csv`, `signal_audit_by_patient.csv` | PPG-9, ECG-4, pulse quality, beat detection |
 | `ecg_check` | `ecg_rhythm_check.csv`, `segment_count_check.csv` | P-wave repeatability (Section IV), segment counts (Section V) |
-| `patient_statistics` | `patient_level_statistics.csv` | Table II |
+| `patient_statistics` | `patient_level_statistics.csv` | Table III |
 | `machine_learning` | `cv_*.csv`, `feature_importance.csv` | fold metrics, RF importance |
-| `evaluation` | `eval_*.csv` | Tables III, IV, V; Figs. 3-5 |
-| `nested` | `eval_nested.csv` | Table IV |
-| `paper_figures` | `paper_figures/*.png` | Figs. 1-6, plus RF importance (not in the paper) |
+| `evaluation` | `eval_*.csv` | Tables IV, V, VI; Figs. 4-6 |
+| `nested` | `eval_nested.csv` | Table V |
+| `extra_models` | `extra_*.csv` | gradient boosting and CNN, Table VII; needs PyTorch |
+| `paper_figures` | `paper_figures/*.png` | Figs. 2-7, plus RF importance (not in the paper) |
+| `export_models` | `../models/` | models trained on all patients; needs PyTorch |
 | `statistics`, `visualization`, `benchmark` | older epoch-level tests, plots, timing | background only |
 
 `requirements.txt` pins the versions behind the published numbers. Between
@@ -53,12 +55,25 @@ scikit-learn releases LR reproduces exactly, SVM to within 0.0001 in AUC, and
 random forest fold metrics move by up to 0.008. `SVC(probability=True)` is removed in scikit-learn
 1.11, so keep the pin.
 
+## Apply a stored model
+
+```bash
+python predict.py recording.csv --model ppg9_svm      # CSV with a PPG column, 125 Hz
+```
+
+This prints the AF probability and the pulse quality of every 30-s epoch and calls
+it AF, non-AF or uninterpretable. See `MIMIC-III/models/README.md` before using it.
+
+Fig. 1 of the paper is a draw.io drawing: `paper/fig1_methods.drawio`.
+
 ## Notes
 
 * `eval_epoch_split_leakage.csv` deliberately mixes patients between training and test
   data to measure the resulting optimism. Never quote it as performance.
 * PPG-9, the ECG comparison and the quality gate were added after the baseline
   errors had been seen. Treat them as exploratory.
+* Gradient boosting and the CNN were added after the results of LR, RF and SVM were
+  known. Their settings were fixed before the first test and not changed afterwards.
 * The PPG models never see the ECG. It serves as the RR-interval reference, for
   the combined PPG + ECG models, and to check the rhythm of misclassified patients.
 * `ecg_check` is a signal measurement, not a clinical reading of the ECG.

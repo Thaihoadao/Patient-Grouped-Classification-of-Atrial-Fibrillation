@@ -1,0 +1,56 @@
+{
+ "PPG-20 (baseline)": [
+  {
+   "estimator__learning_rate": 0.1,
+   "estimator__max_leaf_nodes": 31,
+   "cutoff": 0.13746029889728872
+  },
+  {
+   "estimator__learning_rate": 0.03,
+   "estimator__max_leaf_nodes": 31,
+   "cutoff": 0.3367626750651963
+  },
+  {
+   "estimator__learning_rate": 0.03,
+   "estimator__max_leaf_nodes": 31,
+   "cutoff": 0.19434904873166237
+  },
+  {
+   "estimator__learning_rate": 0.1,
+   "estimator__max_leaf_nodes": 31,
+   "cutoff": 0.02809059883549042
+  },
+  {
+   "estimator__learning_rate": 0.03,
+   "estimator__max_leaf_nodes": 8,
+   "cutoff": 0.13310210146034687
+  }
+ ],
+ "PPG-9 (scale-free)": [
+  {
+   "estimator__learning_rate": 0.1,
+   "estimator__max_leaf_nodes": 4,
+   "cutoff": 0.310423410737391
+  },
+  {
+   "estimator__learning_rate": 0.1,
+   "estimator__max_leaf_nodes": 31,
+   "cutoff": 0.9832782982377577
+  },
+  {
+   "estimator__learning_rate": 0.03,
+   "estimator__max_leaf_nodes": 8,
+   "cutoff": 0.4590752717169811
+  },
+  {
+   "estimator__learning_rate": 0.03,
+   "estimator__max_leaf_nodes": 4,
+   "cutoff": 0.2583733966142608
+  },
+  {
+   "estimator__learning_rate": 0.1,
+   "estimator__max_leaf_nodes": 4,
+   "cutoff": 0.49523924533905167
+  }
+ ]
+}

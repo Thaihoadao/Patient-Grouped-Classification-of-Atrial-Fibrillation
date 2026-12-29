@@ -7,3 +7,5 @@ matplotlib==3.11.2
 seaborn==0.13.2
 neurokit2==0.2.12
 joblib==1.6.0
+torch==2.16.0      # extra_models and export_models only; the CPU build is enough
+skops==0.16.0      # stored scikit-learn models
