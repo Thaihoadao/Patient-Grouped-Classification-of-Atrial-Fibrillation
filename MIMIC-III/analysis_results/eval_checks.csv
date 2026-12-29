@@ -1,0 +1,17 @@
+check,setting,value
+SVM epochs missed in p081349,all 20 features,32.0
+SVM epochs missed in p081349,without 6 amplitude features,1.0
+SVM false positives in p062160 and p087675,patients kept apart,75.0
+SVM false positives in p062160 and p087675,"epochs shuffled, seed 0",1.0
+Quality gate: epochs accepted,threshold 0.80,0.9185714285714286
+"Quality gate: specificity, logistic_regression",threshold 0.80,0.9623655913978495
+"Quality gate: specificity, random_forest",threshold 0.80,0.9516129032258065
+"Quality gate: specificity, svm",threshold 0.80,0.8817204301075269
+Quality gate: epochs accepted,threshold 0.86,0.8985714285714286
+"Quality gate: specificity, logistic_regression",threshold 0.86,0.9655797101449275
+"Quality gate: specificity, random_forest",threshold 0.86,0.9565217391304348
+"Quality gate: specificity, svm",threshold 0.86,0.8858695652173914
+Quality gate: epochs accepted,threshold 0.90,0.8414285714285714
+"Quality gate: specificity, logistic_regression",threshold 0.90,0.9686924493554327
+"Quality gate: specificity, random_forest",threshold 0.90,0.9650092081031307
+"Quality gate: specificity, svm",threshold 0.90,0.8931860036832413

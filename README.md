@@ -1,0 +1,56 @@
+# Patient-Grouped Classification of AF From PPG and ECG in the MIMIC PERform AF Cohort
+
+Code and result tables for the paper of the same name. Thirty-five critically ill
+adults (19 AF, 16 non-AF), 20 minutes of simultaneous PPG and ECG each, cut into
+1,400 non-overlapping 30-s epochs. Patients are never shared between training and
+test data, and all confidence intervals resample patients.
+
+## Data
+
+Download version 2.0 of the MIMIC PERform AF dataset (CSV format, AF and non-AF
+archives) from <https://doi.org/10.5281/zenodo.15906524> and unpack it as
+
+```
+MIMIC-III/archive/af/       mimic_perform_af_001_data.csv, ..._fix.txt, ... LICENSE
+MIMIC-III/archive/non-af/   mimic_perform_non_af_001_data.csv, ...
+```
+
+The data are licensed under ODbL 1.0; keep the LICENSE files with them. The tables
+in `MIMIC-III/analysis_results/` are derived from that dataset, so ODbL 1.0 and
+attribution to the dataset authors apply to them too.
+
+## Run
+
+```bash
+cd MIMIC-III
+python -m venv .venv && source .venv/bin/activate     # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+python main.py                                        # everything, about 35 min on 2 cores
+```
+
+Single stages, for example `python main.py --stages patient_statistics,paper_figures`:
+
+| Stage | Output in `analysis_results/` | Used in the paper |
+|---|---|---|
+| `cohort`, `preprocess`, `features` | `epoch_features.csv` | PPG-20 baseline features |
+| `refined_features` | `refined_features.csv`, `signal_audit_by_patient.csv` | PPG-9, ECG-4, pulse quality, beat detection |
+| `patient_statistics` | `patient_level_statistics.csv` | Table II |
+| `machine_learning` | `cv_*.csv`, `feature_importance.csv` | fold metrics, RF importance |
+| `evaluation` | `eval_*.csv` | Tables III, IV, V; Figs. 3-5 |
+| `nested` | `eval_nested.csv` | Table IV |
+| `paper_figures` | `paper_figures/*.png` | Figs. 1-6, plus RF importance (not in the paper) |
+| `statistics`, `visualization`, `benchmark` | older epoch-level tests, plots, timing | background only |
+
+`requirements.txt` pins the versions behind the published numbers. Between
+scikit-learn releases LR reproduces exactly, SVM to within 0.0001 in AUC, and
+random forest fold metrics move by up to 0.008. `SVC(probability=True)` is removed in scikit-learn
+1.11, so keep the pin.
+
+## Notes
+
+* `eval_epoch_split_leakage.csv` deliberately mixes patients between training and test
+  data to measure the resulting optimism. Never quote it as performance.
+* PPG-9, the ECG comparison and the quality gate were added after the baseline
+  errors had been seen. Treat them as exploratory.
+* The ECG is used only for the RR-interval reference and for checking errors,
+  never as an input of the PPG models.

@@ -1,0 +1,306 @@
+{
+ "PPG-20 (baseline)|logistic_regression": [
+  {
+   "estimator__C": 10,
+   "cutoff": 0.7036488588185141
+  },
+  {
+   "estimator__C": 1,
+   "cutoff": 0.606451262644372
+  },
+  {
+   "estimator__C": 10,
+   "cutoff": 0.23152114827315134
+  },
+  {
+   "estimator__C": 0.1,
+   "cutoff": 0.3673250420519099
+  },
+  {
+   "estimator__C": 1,
+   "cutoff": 0.5378620214616814
+  }
+ ],
+ "PPG-20 (baseline)|random_forest": [
+  {
+   "estimator__max_features": 0.5,
+   "estimator__min_samples_leaf": 2,
+   "cutoff": 0.2525197112042862
+  },
+  {
+   "estimator__max_features": 0.5,
+   "estimator__min_samples_leaf": 2,
+   "cutoff": 0.5264808629418558
+  },
+  {
+   "estimator__max_features": 0.5,
+   "estimator__min_samples_leaf": 10,
+   "cutoff": 0.5880972516165837
+  },
+  {
+   "estimator__max_features": 0.5,
+   "estimator__min_samples_leaf": 40,
+   "cutoff": 0.34435749016480294
+  },
+  {
+   "estimator__max_features": 0.5,
+   "estimator__min_samples_leaf": 10,
+   "cutoff": 0.6155377251377301
+  }
+ ],
+ "PPG-20 (baseline)|svm": [
+  {
+   "estimator__C": 10,
+   "estimator__gamma": 0.01,
+   "cutoff": -0.08483186333489656
+  },
+  {
+   "estimator__C": 1,
+   "estimator__gamma": 0.01,
+   "cutoff": 0.0425305423594145
+  },
+  {
+   "estimator__C": 1,
+   "estimator__gamma": 0.1,
+   "cutoff": 0.15700516573304177
+  },
+  {
+   "estimator__C": 1,
+   "estimator__gamma": "scale",
+   "cutoff": -0.16084238478222787
+  },
+  {
+   "estimator__C": 1,
+   "estimator__gamma": 0.01,
+   "cutoff": -0.15189761427432685
+  }
+ ],
+ "PPG-9 (scale-free)|logistic_regression": [
+  {
+   "estimator__C": 10,
+   "cutoff": 0.3180946644528152
+  },
+  {
+   "estimator__C": 10,
+   "cutoff": 0.7970247778546307
+  },
+  {
+   "estimator__C": 1,
+   "cutoff": 0.48607556917098677
+  },
+  {
+   "estimator__C": 10,
+   "cutoff": 0.3131331164324731
+  },
+  {
+   "estimator__C": 10,
+   "cutoff": 0.5503100275615076
+  }
+ ],
+ "PPG-9 (scale-free)|random_forest": [
+  {
+   "estimator__max_features": 0.5,
+   "estimator__min_samples_leaf": 2,
+   "cutoff": 0.3710014986902515
+  },
+  {
+   "estimator__max_features": "sqrt",
+   "estimator__min_samples_leaf": 2,
+   "cutoff": 0.8376367502360319
+  },
+  {
+   "estimator__max_features": 0.5,
+   "estimator__min_samples_leaf": 10,
+   "cutoff": 0.2954628049444712
+  },
+  {
+   "estimator__max_features": 0.5,
+   "estimator__min_samples_leaf": 10,
+   "cutoff": 0.32694056714235215
+  },
+  {
+   "estimator__max_features": 0.5,
+   "estimator__min_samples_leaf": 10,
+   "cutoff": 0.2455447592804571
+  }
+ ],
+ "PPG-9 (scale-free)|svm": [
+  {
+   "estimator__C": 0.1,
+   "estimator__gamma": "scale",
+   "cutoff": 0.41896898543596806
+  },
+  {
+   "estimator__C": 10,
+   "estimator__gamma": 0.1,
+   "cutoff": 0.1816248776242666
+  },
+  {
+   "estimator__C": 10,
+   "estimator__gamma": 0.01,
+   "cutoff": 0.05522421303140379
+  },
+  {
+   "estimator__C": 10,
+   "estimator__gamma": "scale",
+   "cutoff": 0.3580686231786908
+  },
+  {
+   "estimator__C": 10,
+   "estimator__gamma": 0.01,
+   "cutoff": 0.29939711430875104
+  }
+ ],
+ "ECG-4 (RR intervals)|logistic_regression": [
+  {
+   "estimator__C": 10,
+   "cutoff": 0.43079888487592244
+  },
+  {
+   "estimator__C": 10,
+   "cutoff": 0.5605966325022016
+  },
+  {
+   "estimator__C": 10,
+   "cutoff": 0.3651097616422343
+  },
+  {
+   "estimator__C": 0.01,
+   "cutoff": 0.47839670634050174
+  },
+  {
+   "estimator__C": 0.001,
+   "cutoff": 0.465700582060713
+  }
+ ],
+ "ECG-4 (RR intervals)|random_forest": [
+  {
+   "estimator__max_features": "sqrt",
+   "estimator__min_samples_leaf": 40,
+   "cutoff": 0.6514109769273593
+  },
+  {
+   "estimator__max_features": "sqrt",
+   "estimator__min_samples_leaf": 10,
+   "cutoff": 0.5760644014882048
+  },
+  {
+   "estimator__max_features": "sqrt",
+   "estimator__min_samples_leaf": 40,
+   "cutoff": 0.6399091435624282
+  },
+  {
+   "estimator__max_features": "sqrt",
+   "estimator__min_samples_leaf": 40,
+   "cutoff": 0.5348953664332505
+  },
+  {
+   "estimator__max_features": "sqrt",
+   "estimator__min_samples_leaf": 40,
+   "cutoff": 0.262395319359413
+  }
+ ],
+ "ECG-4 (RR intervals)|svm": [
+  {
+   "estimator__C": 10,
+   "estimator__gamma": 0.01,
+   "cutoff": -0.326342121989188
+  },
+  {
+   "estimator__C": 10,
+   "estimator__gamma": "scale",
+   "cutoff": 0.25944288451480857
+  },
+  {
+   "estimator__C": 10,
+   "estimator__gamma": 0.1,
+   "cutoff": 0.0038360732613687554
+  },
+  {
+   "estimator__C": 1,
+   "estimator__gamma": 0.1,
+   "cutoff": -0.1726507569568047
+  },
+  {
+   "estimator__C": 10,
+   "estimator__gamma": 0.1,
+   "cutoff": -0.5510151583955103
+  }
+ ],
+ "PPG-9 + ECG-4|logistic_regression": [
+  {
+   "estimator__C": 1,
+   "cutoff": 0.3116834421225986
+  },
+  {
+   "estimator__C": 10,
+   "cutoff": 0.8787349704118765
+  },
+  {
+   "estimator__C": 1,
+   "cutoff": 0.529601768178571
+  },
+  {
+   "estimator__C": 10,
+   "cutoff": 0.6176749734383309
+  },
+  {
+   "estimator__C": 10,
+   "cutoff": 0.3192645552804157
+  }
+ ],
+ "PPG-9 + ECG-4|random_forest": [
+  {
+   "estimator__max_features": "sqrt",
+   "estimator__min_samples_leaf": 40,
+   "cutoff": 0.5170546329444818
+  },
+  {
+   "estimator__max_features": "sqrt",
+   "estimator__min_samples_leaf": 2,
+   "cutoff": 0.6063550128824658
+  },
+  {
+   "estimator__max_features": "sqrt",
+   "estimator__min_samples_leaf": 2,
+   "cutoff": 0.4349383311989308
+  },
+  {
+   "estimator__max_features": "sqrt",
+   "estimator__min_samples_leaf": 10,
+   "cutoff": 0.3512561439277656
+  },
+  {
+   "estimator__max_features": "sqrt",
+   "estimator__min_samples_leaf": 2,
+   "cutoff": 0.3869607791877144
+  }
+ ],
+ "PPG-9 + ECG-4|svm": [
+  {
+   "estimator__C": 0.1,
+   "estimator__gamma": "scale",
+   "cutoff": 0.1579569193535907
+  },
+  {
+   "estimator__C": 0.1,
+   "estimator__gamma": 0.1,
+   "cutoff": 0.28973859663328305
+  },
+  {
+   "estimator__C": 1,
+   "estimator__gamma": 0.01,
+   "cutoff": 0.14568098797405082
+  },
+  {
+   "estimator__C": 0.1,
+   "estimator__gamma": 0.1,
+   "cutoff": 0.313628557272449
+  },
+  {
+   "estimator__C": 10,
+   "estimator__gamma": 0.01,
+   "cutoff": -0.5956928398877703
+  }
+ ]
+}
