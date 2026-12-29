@@ -6,13 +6,13 @@ from pathlib import Path
 import pandas as pd
 
 from pipeline import (
-    benchmark, config, data_loader, evaluation, feature_extraction,
+    benchmark, config, data_loader, ecg_check, evaluation, feature_extraction,
     machine_learning, paper_figures, patient_statistics, preprocessing,
     refined_features, statistical_analysis, visualization,
 )
 
 STAGE_ORDER = (
-    "cohort", "preprocess", "features", "refined_features", "visualization",
+    "cohort", "preprocess", "features", "refined_features", "ecg_check", "visualization",
     "statistics", "patient_statistics", "machine_learning", "evaluation",
     "nested", "paper_figures", "benchmark",
 )
@@ -86,6 +86,8 @@ def run(stages, archive_dir, output_dir, force_stages=(),
             machine_learning.run(frame, output_dir, tuple(ml_models))
         elif stage == "refined_features":
             refined_features.run(archive_dir, output_dir)
+        elif stage == "ecg_check":
+            ecg_check.run(archive_dir, output_dir)
         elif stage == "patient_statistics":
             patient_statistics.run(output_dir)
         elif stage == "evaluation":

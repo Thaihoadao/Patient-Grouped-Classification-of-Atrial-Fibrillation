@@ -5,6 +5,12 @@ adults (19 AF, 16 non-AF), 20 minutes of simultaneous PPG and ECG each, cut into
 1,400 non-overlapping 30-s epochs. Patients are never shared between training and
 test data, and all confidence intervals resample patients.
 
+## Paper
+
+[Preprint (PDF)](paper/Patient-Grouped_AF_PPG_ECG_MIMIC_PERform_preprint.pdf) by
+Hoang Anh Nguyen and Xuan Bach Dinh, version of 29 December 2026. **Not peer
+reviewed.** Copyright stays with the authors.
+
 ## Data
 
 Download version 2.0 of the MIMIC PERform AF dataset (CSV format, AF and non-AF
@@ -34,6 +40,7 @@ Single stages, for example `python main.py --stages patient_statistics,paper_fig
 |---|---|---|
 | `cohort`, `preprocess`, `features` | `epoch_features.csv` | PPG-20 baseline features |
 | `refined_features` | `refined_features.csv`, `signal_audit_by_patient.csv` | PPG-9, ECG-4, pulse quality, beat detection |
+| `ecg_check` | `ecg_rhythm_check.csv`, `segment_count_check.csv` | P-wave repeatability (Section IV), segment counts (Section V) |
 | `patient_statistics` | `patient_level_statistics.csv` | Table II |
 | `machine_learning` | `cv_*.csv`, `feature_importance.csv` | fold metrics, RF importance |
 | `evaluation` | `eval_*.csv` | Tables III, IV, V; Figs. 3-5 |
@@ -52,5 +59,6 @@ random forest fold metrics move by up to 0.008. `SVC(probability=True)` is remov
   data to measure the resulting optimism. Never quote it as performance.
 * PPG-9, the ECG comparison and the quality gate were added after the baseline
   errors had been seen. Treat them as exploratory.
-* The ECG is used only for the RR-interval reference and for checking errors,
-  never as an input of the PPG models.
+* The PPG models never see the ECG. It serves as the RR-interval reference, for
+  the combined PPG + ECG models, and to check the rhythm of misclassified patients.
+* `ecg_check` is a signal measurement, not a clinical reading of the ECG.
