@@ -14,7 +14,7 @@ from pipeline import (
 STAGE_ORDER = (
     "cohort", "preprocess", "features", "refined_features", "ecg_check", "visualization",
     "statistics", "patient_statistics", "machine_learning", "evaluation",
-    "nested", "extra_models", "paper_figures", "export_models", "benchmark",
+    "nested", "extra_models", "split_gain", "paper_figures", "export_models", "benchmark",
 )
 ALIASES = {
     "prep": "preprocess",
@@ -97,6 +97,9 @@ def run(stages, archive_dir, output_dir, force_stages=(),
         elif stage == "extra_models":
             from pipeline import extra_models
             extra_models.run(archive_dir, output_dir)
+        elif stage == "split_gain":
+            from pipeline import split_gain
+            split_gain.run(output_dir)
         elif stage == "export_models":
             from pipeline import saved_models
             saved_models.export(archive_dir, output_dir)

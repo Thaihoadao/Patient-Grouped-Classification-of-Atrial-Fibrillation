@@ -1,4 +1,4 @@
-"""Figs. 2-7 of the paper, drawn from saved outputs and the raw recordings.
+"""Figs. 2-5 of the paper and S1-S2 of the supplement, drawn from saved outputs and the raw recordings.
 
 Fig. 1 is a draw.io drawing, see paper/fig1_methods.drawio.
 """
@@ -44,7 +44,7 @@ def letter(ax, text, dx=-0.14, dy=1.03):
 def fig_signals(archive_dir=ARCHIVE_DIR):
     """Representative records: waveform and beats, intervals, spectrum."""
     records = {r.record_id: r for r in discover_records(archive_dir)}
-    fig, axes = plt.subplots(3, 2, figsize=(FULL, 4.6), layout="constrained",
+    fig, axes = plt.subplots(3, 2, figsize=(FULL, 3.9), layout="constrained",
                              height_ratios=[1, 0.9, 0.95])
     for col, rid in enumerate(("mimic_perform_non_af_001", "mimic_perform_af_001")):
         r = records[rid]
@@ -72,7 +72,7 @@ def fig_signals(archive_dir=ARCHIVE_DIR):
                                    (rpk, "ECG RR interval", INK, "x", ":")):
             ax.plot(t[idx[1:]], np.diff(idx) / fs, m, ls=ls, color=c, ms=3.2, lw=0.8, label=lab)
         ax.set(xlabel="Time (s)", ylabel="Interval (s)" if col == 0 else "",
-               ylim=(0.2, 1.5), xlim=(-0.5, 30.5))
+               ylim=(0.2, 1.95), yticks=(0.5, 1.0, 1.5), xlim=(-0.5, 30.5))
         ax.legend(loc="upper right", ncols=2, handlelength=1.8, columnspacing=1)
         ax = axes[2, col]
         f, p = welch(x, fs=fs, nperseg=1024)
@@ -166,7 +166,7 @@ def fig_patients(output_dir=OUTPUT_DIR):
     m["rank"] = m[list(cols.values())].mean(axis=1)
     m = m.sort_values(["target", "rank"])
     x = np.arange(len(m))
-    fig, (ax, q) = plt.subplots(2, 1, figsize=(FULL, 3.5), layout="constrained", sharex=True,
+    fig, (ax, q) = plt.subplots(2, 1, figsize=(FULL, 3.2), layout="constrained", sharex=True,
                                 height_ratios=[2.1, 1])
     split = (m.target == 0).sum() - 0.5
     for model, (short, color, _, marker) in MODELS.items():
@@ -193,7 +193,7 @@ def fig_failures(archive_dir=ARCHIVE_DIR, start=(400, 60, 70, 60), seconds=10):
     records = {r.patient_id: r for r in discover_records(archive_dir)}
     cases = (("p062160", "Non-AF, called AF"), ("p087675", "Non-AF, called AF"),
              ("p026377", "AF, missed by LR and RF"), ("p081349", "AF, missed by SVM"))
-    fig, axes = plt.subplots(4, 2, figsize=(FULL, 4.3), layout="constrained")
+    fig, axes = plt.subplots(4, 2, figsize=(FULL, 3.9), layout="constrained")
     for k, ((pid, text), t0) in enumerate(zip(cases, start)):
         r = records[pid]
         fs = r.sampling_rate_hz
@@ -224,24 +224,24 @@ def fig_failures(archive_dir=ARCHIVE_DIR, start=(400, 60, 70, 60), seconds=10):
 
 
 def fig_protocol(output_dir=OUTPUT_DIR):
-    """The same baseline scored with patients kept apart and with epochs shuffled."""
-    rep = pd.read_csv(output_dir / "eval_repeated_splits.csv")
-    rep = rep[rep.features == "PPG-20 (baseline)"]
-    leak = pd.read_csv(output_dir / "eval_epoch_split_leakage.csv")
-    fig, axes = plt.subplots(1, 2, figsize=(COLUMN, 2.3), layout="constrained")
-    for ax, (g, l, name), tag in zip(axes, (("pooled_auc", "auc", "Pooled AUC"),
-                                            ("specificity", "specificity", "Specificity")), "ab"):
-        for i, (model, (short, _, _, _)) in enumerate(MODELS.items()):
-            for v, dx, color, marker in (
-                    (rep.loc[rep.model == model, g].to_numpy(), -0.17, BLUE, "o"),
-                    (leak.loc[leak.model == model, l].to_numpy(), 0.2, ORANGE, "^")):
+    """AUC with patients kept apart and with epochs shuffled, before and after the quality gate."""
+    data = pd.read_csv(output_dir / "eval_split_partitions.csv")
+    models = {**{m: v[0] for m, v in MODELS.items()}, "gradient_boosting": "GB", "cnn": "CNN"}
+    fig, axes = plt.subplots(1, 2, figsize=(COLUMN, 2.35), layout="constrained", sharey=True)
+    for ax, epochs, title, tag in zip(axes, ("all epochs", "accepted by quality gate"),
+                                      ("All epochs", "Accepted epochs"), "ab"):
+        part = data[data.epochs == epochs]
+        for i, model in enumerate(models):
+            for split, dx, color, marker in (("apart", -0.17, BLUE, "o"), ("shuffled", 0.2, ORANGE, "^")):
+                v = part.loc[(part.model == model) & (part.split == split), "auc"].to_numpy()
                 jitter = (np.arange(len(v)) % 7 - 3) * 0.022
-                ax.plot(i + dx + jitter, np.sort(v), marker, color=color, ms=2.4, alpha=0.55, mew=0)
-                ax.plot(i + dx, np.median(v), "_", color=INK, ms=9, mew=1.6)
-        ax.set_xticks(range(3), [m[0] for m in MODELS.values()])
-        ax.set(ylabel=name, xlim=(-0.5, 2.6))
-        ax.margins(y=0.06)
-        letter(ax, tag, dx=-0.42)
+                ax.plot(i + dx + jitter, np.sort(v), marker, color=color, ms=2.2, alpha=0.55, mew=0)
+                ax.plot(i + dx, np.median(v), "_", color=INK, ms=7, mew=1.4)
+        ax.set_xticks(range(len(models)), models.values(), fontsize=7)
+        ax.set_title(title, fontsize=8, loc="center")
+        ax.set(xlim=(-0.5, len(models) - 0.4), ylim=(0.6, 1.02))
+        letter(ax, tag, dx=-0.38 if tag == "a" else -0.1)
+    axes[0].set_ylabel("Pooled AUC")
     h = [plt.Line2D([], [], ls="", marker="o", color=BLUE, ms=4, label="Patients kept apart"),
          plt.Line2D([], [], ls="", marker="^", color=ORANGE, ms=4, label="Epochs shuffled")]
     fig.legend(handles=h, loc="outside lower center", ncols=2, handletextpad=0.1)
@@ -262,9 +262,9 @@ def fig_importance(output_dir=OUTPUT_DIR):
 
 FIGURES = {
     "fig2_signals": fig_signals,
-    "fig3_patient_features": fig_patient_features, "fig4_auc": fig_auc,
-    "fig5_protocol": fig_protocol, "fig6_patients": fig_patients,
-    "fig7_failures": fig_failures, "importance_not_in_paper": fig_importance,
+    "fig3_protocol": fig_protocol, "fig4_patients": fig_patients,
+    "fig5_failures": fig_failures, "figS1_patient_features": fig_patient_features,
+    "figS2_auc": fig_auc, "importance_not_in_paper": fig_importance,
 }
 
 
