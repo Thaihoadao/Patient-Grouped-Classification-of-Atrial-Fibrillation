@@ -4,3 +4,6 @@ __pycache__/
 MIMIC-III/archive/
 MIMIC-III/analysis_results/preprocessed_signals.npz
 MIMIC-III/analysis_results/random_forest_model.joblib
+MIMIC-III/archive
+MIMIC-III/external/
+MIMIC-III/analysis_results/external_cache/

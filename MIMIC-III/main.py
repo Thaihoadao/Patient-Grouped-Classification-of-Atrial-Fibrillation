@@ -14,7 +14,7 @@ from pipeline import (
 STAGE_ORDER = (
     "cohort", "preprocess", "features", "refined_features", "ecg_check", "visualization",
     "statistics", "patient_statistics", "machine_learning", "evaluation",
-    "nested", "extra_models", "split_gain", "paper_figures", "export_models", "benchmark",
+    "nested", "extra_models", "split_gain", "external_validation", "paper_figures", "export_models", "benchmark",
 )
 ALIASES = {
     "prep": "preprocess",
@@ -100,6 +100,12 @@ def run(stages, archive_dir, output_dir, force_stages=(),
         elif stage == "split_gain":
             from pipeline import split_gain
             split_gain.run(output_dir)
+        elif stage == "external_validation":
+            from pipeline import external_data, external_validation
+            if external_data.FUWAI_DIR.exists():
+                external_validation.run(output_dir)
+            else:
+                print(f"Skipped: the Fuwai segments are not in {external_data.FUWAI_DIR} (see README).")
         elif stage == "export_models":
             from pipeline import saved_models
             saved_models.export(archive_dir, output_dir)

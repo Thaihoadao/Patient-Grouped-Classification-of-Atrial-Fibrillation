@@ -193,7 +193,7 @@ def fig_failures(archive_dir=ARCHIVE_DIR, start=(400, 60, 70, 60), seconds=10):
     records = {r.patient_id: r for r in discover_records(archive_dir)}
     cases = (("p062160", "Non-AF, called AF"), ("p087675", "Non-AF, called AF"),
              ("p026377", "AF, missed by LR and RF"), ("p081349", "AF, missed by SVM"))
-    fig, axes = plt.subplots(4, 2, figsize=(FULL, 3.9), layout="constrained")
+    fig, axes = plt.subplots(4, 2, figsize=(FULL, 3.45), layout="constrained")
     for k, ((pid, text), t0) in enumerate(zip(cases, start)):
         r = records[pid]
         fs = r.sampling_rate_hz
@@ -224,27 +224,104 @@ def fig_failures(archive_dir=ARCHIVE_DIR, start=(400, 60, 70, 60), seconds=10):
 
 
 def fig_protocol(output_dir=OUTPUT_DIR):
-    """AUC with patients kept apart and with epochs shuffled, before and after the quality gate."""
+    """AUC with patients kept apart and with epochs shuffled, on both datasets."""
     data = pd.read_csv(output_dir / "eval_split_partitions.csv")
+    second = pd.read_csv(output_dir / "external_partitions.csv")
+    second = second[(second.dataset == "Fuwai") & second.features.isin(["PPG-20", "waveform"])]
     models = {**{m: v[0] for m, v in MODELS.items()}, "gradient_boosting": "GB", "cnn": "CNN"}
-    fig, axes = plt.subplots(1, 2, figsize=(COLUMN, 2.35), layout="constrained", sharey=True)
-    for ax, epochs, title, tag in zip(axes, ("all epochs", "accepted by quality gate"),
-                                      ("All epochs", "Accepted epochs"), "ab"):
-        part = data[data.epochs == epochs]
+    fig, axes = plt.subplots(1, 3, figsize=(COLUMN, 2.4), layout="constrained", sharey=True)
+    panels = ((data[data.epochs == "all epochs"], "MIMIC, all"),
+              (data[data.epochs == "accepted by quality gate"], "MIMIC, accepted"), (second, "Fuwai"))
+    for ax, (part, title), tag in zip(axes, panels, "abc"):
         for i, model in enumerate(models):
             for split, dx, color, marker in (("apart", -0.17, BLUE, "o"), ("shuffled", 0.2, ORANGE, "^")):
                 v = part.loc[(part.model == model) & (part.split == split), "auc"].to_numpy()
                 jitter = (np.arange(len(v)) % 7 - 3) * 0.022
                 ax.plot(i + dx + jitter, np.sort(v), marker, color=color, ms=2.2, alpha=0.55, mew=0)
-                ax.plot(i + dx, np.median(v), "_", color=INK, ms=7, mew=1.4)
-        ax.set_xticks(range(len(models)), models.values(), fontsize=7)
-        ax.set_title(title, fontsize=8, loc="center")
-        ax.set(xlim=(-0.5, len(models) - 0.4), ylim=(0.6, 1.02))
-        letter(ax, tag, dx=-0.38 if tag == "a" else -0.1)
+                ax.plot(i + dx, np.median(v), "_", color=INK, ms=5.5, mew=1.3)
+        ax.set_xticks(range(len(models)), models.values(), rotation=90)
+        ax.set_title(title, fontsize=7.5, loc="left")
+        ax.set(xlim=(-0.6, len(models) - 0.4), ylim=(0.6, 1.02))
+        ax.text(0.02, 0.02, f"({tag})", transform=ax.transAxes, fontsize=9)
     axes[0].set_ylabel("Pooled AUC")
     h = [plt.Line2D([], [], ls="", marker="o", color=BLUE, ms=4, label="Patients kept apart"),
          plt.Line2D([], [], ls="", marker="^", color=ORANGE, ms=4, label="Epochs shuffled")]
     fig.legend(handles=h, loc="outside lower center", ncols=2, handletextpad=0.1)
+    return fig
+
+
+RHYTHM_AXIS = (("sinus rhythm", "Sinus"), ("PAC", "PAC"), ("PVC", "PVC"), ("SVT", "SVT"), ("VT", "VT"), ("AF", "AF"))
+
+
+def typical_segments(output_dir=OUTPUT_DIR, rhythms=("sinus rhythm", "PVC", "AF"), least=20):
+    """One Fuwai patient and one segment per rhythm, chosen by rule: closest to the medians of the interval CV."""
+    f = pd.read_csv(output_dir / "external_cache" / "Fuwai_features.csv")
+    f = f[f.rhythm.isin(rhythms) & (f.sqi >= 0.86)].dropna(subset=["pp_cv"])
+    each = f.groupby(["patient_id", "rhythm"]).pp_cv.agg(["median", "size"]).unstack()
+    each = each[(each["size"] >= least).all(axis=1)]["median"]
+    patient = (each - each.median()).abs().sum(axis=1).idxmin()
+    own = f[f.patient_id == patient]
+    return patient, {r: own.loc[(own[own.rhythm == r].pp_cv - each.loc[patient, r]).abs().idxmin()] for r in rhythms}
+
+
+def fig_external(output_dir=OUTPUT_DIR):
+    """Other rhythms: three segments of one patient, and how often each rhythm is classified correctly."""
+    from pipeline import external_data as xd
+    from pipeline.beats import ppg_beats
+    X, keys = xd.fuwai()
+    where = {(k[1], k[2]): i for i, k in enumerate(keys)}
+    patient, rows = typical_segments(output_dir)
+    fig = plt.figure(figsize=(FULL, 2.55), layout="constrained")
+    grid = fig.add_gridspec(3, 3, width_ratios=[1.05, 1, 1])
+    for i, (rhythm, row) in enumerate(rows.items()):
+        ax = fig.add_subplot(grid[i, 0])
+        x = X[where[patient, row.epoch]]
+        t, b = np.arange(len(x)) / xd.FS_HZ, ppg_beats(x, xd.FS_HZ)
+        ax.plot(t, x, color=ORANGE if rhythm == "AF" else BLUE, lw=0.8)
+        ax.plot(t[b], x[b] + 0.12, "v", color=INK, ms=2.8, mew=0)
+        name = {"sinus rhythm": "Sinus rhythm"}.get(rhythm, rhythm)
+        ax.set_title(f"{name}, interval CV {row.pp_cv:.2f}", fontsize=7.5, pad=2)
+        ax.set(xlim=(0, 10), ylim=(x.min() - 0.08, x.max() + 0.28), yticks=[])
+        if i < 2:
+            ax.set_xticklabels([])
+        else:
+            ax.set_xlabel("Time (s)")
+        if i == 0:
+            letter(ax, "a", dx=-0.13, dy=1.05)
+        if i == 1:
+            ax.set_ylabel("PPG (a.u.)")
+    out = pd.read_csv(output_dir / "external_by_rhythm.csv")
+    out = out[(out.train == "MIMIC") & (out.test == "Fuwai")].rename(columns={
+        "called_correctly": "value", "called_correctly_lo": "lo", "called_correctly_hi": "hi"})
+    own = pd.read_csv(output_dir / "external_fuwai_by_rhythm.csv")
+    own = own[own.quantity.str.startswith("called correctly")].assign(
+        rhythm=lambda d: d.quantity.str.split(", ").str[1]).rename(columns={"value_lo": "lo", "value_hi": "hi"})
+    models = {**{m: ("PPG-9", *v) for m, v in MODELS.items()},
+              "gradient_boosting": ("PPG-9", "GB", ORANGE, "-", "^"), "cnn": ("waveform", "CNN", INK, "-", "x")}
+    first = None
+    for k, (data, title, tag) in enumerate(((out, "Trained on MIMIC", "b"), (own, "Trained on other Fuwai patients", "c"))):
+        ax = fig.add_subplot(grid[:, k + 1], sharey=first)
+        first = first or ax
+        for i, (model, (features, name, color, _, marker)) in enumerate(models.items()):
+            d = data[(data.features == features) & (data.model == model)].set_index("rhythm")
+            for j, (rhythm, _) in enumerate(RHYTHM_AXIS):
+                r, at = d.loc[rhythm], j + (i - 2) * 0.15
+                ax.plot([at, at], [100 * r.lo, 100 * r.hi], color=color, lw=0.8)
+                ax.plot(at, 100 * r.value, marker, color=color, ms=3.6 if marker != "D" else 3,
+                        label=name if j == 0 else None)
+        for j in range(5):
+            ax.axvline(j + 0.5, color=PALE, lw=0.4)
+        ax.set_xticks(range(6), [v for _, v in RHYTHM_AXIS])
+        ax.tick_params(axis="x", length=0)
+        ax.set(xlim=(-0.5, 5.5), ylim=(0, 104), yticks=(0, 20, 40, 60, 80, 100))
+        ax.set_title(title, fontsize=8)
+        letter(ax, tag, dx=-0.2 if tag == "b" else -0.1, dy=1.01)
+        if k == 0:
+            ax.set_ylabel("Segments classified correctly (%)")
+        else:
+            ax.tick_params(labelleft=False)
+    h, l = first.get_legend_handles_labels()
+    fig.legend(h, l, loc="outside lower right", ncols=5, handletextpad=0.1, columnspacing=1.2)
     return fig
 
 
@@ -261,10 +338,9 @@ def fig_importance(output_dir=OUTPUT_DIR):
 
 
 FIGURES = {
-    "fig2_signals": fig_signals,
-    "fig3_protocol": fig_protocol, "fig4_patients": fig_patients,
-    "fig5_failures": fig_failures, "figS1_patient_features": fig_patient_features,
-    "figS2_auc": fig_auc, "importance_not_in_paper": fig_importance,
+    "fig2_protocol": fig_protocol, "fig3_patients": fig_patients, "fig4_failures": fig_failures,
+    "fig5_external": fig_external, "figS1_signals": fig_signals, "figS2_patient_features": fig_patient_features,
+    "figS3_auc": fig_auc, "importance_not_in_paper": fig_importance,
 }
 
 
@@ -274,6 +350,8 @@ def run(archive_dir=ARCHIVE_DIR, output_dir=OUTPUT_DIR):
     folder.mkdir(parents=True, exist_ok=True)
     for name, draw in FIGURES.items():
         argument = archive_dir if draw in (fig_signals, fig_failures) else output_dir
+        if draw is fig_external and not (Path(output_dir) / "external_cache").exists():
+            continue                       # needs the public Fuwai segments, see external_data.py
         fig = draw(argument)
         fig.savefig(folder / f"{name}.png")
         plt.close(fig)
