@@ -338,9 +338,9 @@ def fig_importance(output_dir=OUTPUT_DIR):
 
 
 FIGURES = {
-    "fig2_protocol": fig_protocol, "fig3_patients": fig_patients, "fig4_failures": fig_failures,
-    "fig5_external": fig_external, "figS1_signals": fig_signals, "figS2_patient_features": fig_patient_features,
-    "figS3_auc": fig_auc, "importance_not_in_paper": fig_importance,
+    "fig2_patients": fig_patients, "fig3_failures": fig_failures, "fig4_external": fig_external,
+    "figS1_signals": fig_signals, "figS2_patient_features": fig_patient_features, "figS3_auc": fig_auc,
+    "figS4_protocol": fig_protocol, "importance_not_in_paper": fig_importance,
 }
 
 

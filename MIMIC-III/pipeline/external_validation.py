@@ -7,6 +7,7 @@
    10-s epochs. In MIMIC a patient has one rhythm, in Fuwai several.
 3. The network is trained on few or many Fuwai patients with the same number of
    epochs, and on patients with one or with both labels.
+4. All models are trained on the patients of both hospitals together.
 
 The data preparation is in external_data.py. Nothing was tuned on Fuwai.
 """
@@ -334,6 +335,66 @@ def one_label_per_patient(data, output_dir):
                   for model in ("cnn", "svm")]).to_csv(output_dir / "external_one_label_summary.csv", index=False)
 
 
+def joint_training(data, output_dir):
+    """Training on the same hospital, on the other hospital, or on both (126 patients).
+
+    Added after the exchange between the datasets. The folds of a partition are the
+    ones already used within each dataset, so the three ways of training are scored
+    on the same patients. A test patient is never in the training data. Settings and
+    cut-off are unchanged.
+    """
+    cache = output_dir / "external_cache"
+    part, wave, splits, tables = {}, {}, {}, {}
+    for name, (frame, w, rows) in data.items():
+        part[name], wave[name] = frame.iloc[rows].reset_index(drop=True), w[rows]
+        y, groups = part[name].target.to_numpy(int), part[name].patient_id.to_numpy()
+        splits[name] = [ev.patient_splits(y, groups, seed) for seed in range(PARTITIONS["apart"])]
+        tables[name] = Clusters(y, groups, name == "MIMIC")
+    first, n = len(part["MIMIC"]), {k: len(v) for k, v in part.items()}
+    both = pd.concat([part["MIMIC"], part["Fuwai"]], ignore_index=True)
+    waves, y = np.concatenate([wave["MIMIC"], wave["Fuwai"]]), both.target.to_numpy(int)
+    everyone = Clusters(y, both.patient_id.to_numpy(), False)
+    known = {g: tables[k].w[:, i] for k in tables for i, g in enumerate(tables[k].names)}
+    everyone.w = np.column_stack([known[g] for g in everyone.names])          # resampled within each hospital
+    fuwai = part["Fuwai"]
+    rhythms = {r: Clusters(fuwai.target.to_numpy(int), fuwai.patient_id.to_numpy(), False,
+                           (fuwai.rhythm == r).to_numpy()) for r in fuwai.rhythm.unique()}
+    rows, rhythm_rows = [], []
+    for features, model in [(f, m) for f in SETS for m in CLASSICAL] + [("waveform", "cnn")]:
+        joint = []
+        for seed in range(PARTITIONS["apart"]):
+            file = cache / "oof" / f"both_{features}_{model}_apart_{seed}.npy"
+            if not file.exists():
+                folds = [(np.r_[a, first + c], np.r_[b, first + d]) for (a, b), (c, d) in
+                         zip(splits["MIMIC"][seed], splits["Fuwai"][seed])]
+                for a, b in folds:
+                    assert not set(both.patient_id[a]) & set(both.patient_id[b])
+                np.save(file, network_oof(waves, y, folds) if model == "cnn" else
+                        ev.oof_scores(both[SETS[features]].to_numpy(float), y, folds, model))
+            joint.append(np.load(file))
+        scored = {"both": np.mean([everyone.score(s) for s in joint], axis=0)}
+        rows.append({"test": "all", "train": "both", "features": features, "model": model,
+                     **interval(scored["both"][0], "auc"), **interval(scored["both"][1], "sensitivity"),
+                     **interval(scored["both"][2], "specificity")})
+        for name, part_of in (("MIMIC", slice(0, first)), ("Fuwai", slice(first, None))):
+            other = next(k for k in n if k != name)
+            seen = pd.read_csv(cache / f"scores_{other}_to_{name}.csv")[f"{features}|{model}"].to_numpy()[data[name][2]]
+            ways = {"same": [np.load(cache / "oof" / f"{name}_{features}_{model}_apart_{seed}.npy")
+                             for seed in range(PARTITIONS["apart"])],
+                    "other": [seen], "both": [s[part_of] for s in joint]}
+            scored = {k: np.mean([tables[name].score(s) for s in v], axis=0) for k, v in ways.items()}
+            for k, m in scored.items():
+                rows.append({"test": name, "train": k, "features": features, "model": model, **interval(m[0], "auc"),
+                             **interval(m[1], "sensitivity"), **interval(m[2], "specificity"),
+                             **(interval(scored["both"][0] - m[0], "both_minus_this") if k != "both" else {})})
+        for r, table in rhythms.items():
+            m = np.mean([table.score(s[first:]) for s in joint], axis=0)[1 if r == "AF" else 2]
+            rhythm_rows.append({"features": features, "model": model, "rhythm": r, **interval(m, "called_correctly")})
+        pd.DataFrame(rows).to_csv(output_dir / "external_joint.csv", index=False)
+        pd.DataFrame(rhythm_rows).to_csv(output_dir / "external_joint_by_rhythm.csv", index=False)
+        print("joint", features, model, "done", flush=True)
+
+
 def run(output_dir: Path = OUTPUT_DIR):
     data = prepare(output_dir)
     cross_dataset(data, output_dir)
@@ -342,3 +403,4 @@ def run(output_dir: Path = OUTPUT_DIR):
     split_gain(data, output_dir)
     training_size(data, output_dir)
     one_label_per_patient(data, output_dir)
+    joint_training(data, output_dir)
