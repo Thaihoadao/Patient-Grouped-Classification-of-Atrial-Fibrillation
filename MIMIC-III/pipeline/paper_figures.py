@@ -1,4 +1,4 @@
-"""Figs. 2-6 of the paper and S1-S6 of the supplement, drawn from saved outputs and the raw recordings.
+"""Figs. 2-6 of the paper and S1-S8 of the supplement, drawn from saved outputs and the raw recordings.
 
 Fig. 1 is a draw.io drawing, see paper/fig1_methods.drawio.
 """
@@ -8,13 +8,15 @@ import matplotlib
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-from scipy.signal import welch
+from scipy.signal import hilbert, welch
 from sklearn.metrics import roc_auc_score, roc_curve
 
 from pipeline.beats import bandpass, ecg_beats, ppg_beats
 from pipeline.config import ARCHIVE_DIR, OUTPUT_DIR
-from pipeline.data_loader import discover_records, read_signal
+from pipeline.data_loader import discover_records, read_ppg, read_signal
 from pipeline.evaluation import SQI_THRESHOLD, load
+from pipeline.feature_extraction import detect_peaks
+from pipeline.preprocessing import preprocess_epoch
 
 BLUE, ORANGE, GREEN, PURPLE = "#0072B2", "#C44E00", "#00785A", "#7B4FA3"
 INK, GREY, PALE = "#222222", "#6B6B6B", "#BDBDBD"
@@ -325,15 +327,82 @@ def fig_external(output_dir=OUTPUT_DIR):
     return fig
 
 
+FEATURE_NAMES = {
+    "mean": "Mean", "std": "SD", "rms": "RMS", "pp_peaks_count": "Peak count", "pp_interval_mean_s": "PP interval, mean",
+    "pp_interval_std_s": "PP interval, SD", "sample_entropy": "Sample entropy", "ar_1": "AR coefficient 1",
+    "ar_2": "AR coefficient 2", "ar_3": "AR coefficient 3", "ar_4": "AR coefficient 4", "env_mean": "Envelope, mean",
+    "env_std": "Envelope, SD", "phase_sin_mean": "Mean sine of phase", "phase_cos_mean": "Mean cosine of phase",
+    "inst_freq_mean_hz": "Inst. frequency, mean", "inst_freq_std_hz": "Inst. frequency, SD",
+    "peak_frequency_hz": "Peak frequency", "total_power": "Total power", "spectral_entropy": "Spectral entropy"}
+
+
 def fig_importance(output_dir=OUTPUT_DIR):
-    d = pd.read_csv(output_dir / "feature_importance.csv").sort_values("mean_importance")
-    fig, ax = plt.subplots(figsize=(COLUMN, 3.3), layout="constrained")
-    y = np.arange(len(d))
-    ax.barh(y, d.mean_importance, xerr=d.std_importance, height=0.7,
-            color=[BLUE if v >= 0.05 else PALE for v in d.mean_importance],
-            error_kw={"lw": 0.8, "ecolor": INK})
-    ax.set_yticks(y, d.feature)
-    ax.set(xlabel="Mean Gini importance (error bar: SD, 5 folds)", ylim=(-0.7, len(d) - 0.3), xlim=(0, 0.4))
+    """Importance of each of the 20 baseline features in the random forest."""
+    d = pd.read_csv(output_dir / "feature_importance_by_feature.csv").sort_values("gini", ascending=False)
+    at = np.arange(len(d))
+    kinds = (("Autoregressive", ORANGE, "^"), ("Hilbert", GREEN, "s"), ("Other groups", GREY, "o"))
+    kind = np.where(d.group.isin(["Autoregressive", "Hilbert"]), d.group, "Other groups")
+    fig, axes = plt.subplots(1, 2, figsize=(FULL, 3.7), layout="constrained", sharey=True)
+    for ax, column, low, label, tag in ((axes[0], "gini", "gini", "Gini importance", "a"),
+                                        (axes[1], "permutation_loss", "permutation", "Loss of AUC after permutation", "b")):
+        for name, color, marker in kinds:
+            r = kind == name
+            ax.hlines(at[r], d[low + "_min"][r], d[low + "_max"][r], color=color, lw=0.9)
+            ax.plot(d[column][r], at[r], marker, color=color, ms=4, label=name)
+        ax.axvline(0, color=INK, lw=0.6)
+        ax.set(xlabel=label)
+        ax.grid(axis="y", color=PALE, lw=0.4, alpha=0.6)
+        ax.set_axisbelow(True)
+        ax.tick_params(axis="y", length=0)
+        letter(ax, tag, dx=-0.05, dy=1.01)
+    axes[0].set_yticks(at, [FEATURE_NAMES[n] for n in d.feature])
+    axes[0].set_ylim(len(d) - 0.4, -0.6)
+    axes[1].legend(loc="lower right", handletextpad=0.2)
+    return fig
+
+
+def fig_preprocessing(archive_dir=ARCHIVE_DIR, epoch=1, seconds=(5, 13)):
+    """The baseline processing of one PPG epoch of each class, with the simultaneous ECG as reference."""
+    records = {r.record_id: r for r in discover_records(archive_dir)}
+    fig, axes = plt.subplots(5, 2, figsize=(FULL, 5.4), layout="constrained", sharex=True)
+    for col, rid in enumerate(("mimic_perform_non_af_001", "mimic_perform_af_001")):
+        r = records[rid]
+        fs = r.sampling_rate_hz
+        size = int(30 * fs)
+        raw = read_ppg(r.data_path)[epoch * size:(epoch + 1) * size]
+        clean = preprocess_epoch(raw, fs)[1]
+        ecg = read_signal(r.data_path, "ecg")[0]
+        rpk = ecg_beats(ecg, fs) - epoch * size
+        ecg, rpk = ecg[epoch * size:(epoch + 1) * size], rpk[(rpk >= 0) & (rpk < size)]
+        peaks = detect_peaks(clean, fs)
+        analytic = hilbert(clean)
+        frequency = np.diff(np.unwrap(np.angle(analytic))) * fs / (2 * np.pi)
+        t = np.arange(size) / fs
+        show = (t >= seconds[0]) & (t <= seconds[1])
+        inside = lambda k: k[show[k]]
+        name, color, marker = CLASS[r.target]
+        ax = axes[:, col]
+        ax[0].plot(t[show], ecg[show], color=INK, lw=0.7)
+        ax[1].plot(t[show], raw[show], color=color, lw=0.9)
+        ax[2].plot(t[show], clean[show], color=color, lw=0.9)
+        ax[2].plot(t[inside(peaks)], clean[inside(peaks)], "v", color=INK, ms=3.5, label="Detected systolic peak (PPG)", clip_on=False)
+        ax[3].plot(t[show], clean[show], color=color, lw=0.7, alpha=0.45)
+        ax[3].plot(t[show], np.abs(analytic)[show], color=INK, lw=1, ls="--", label="Envelope (Hilbert transform)")
+        ax[4].plot(t[1:][show[1:]], frequency[show[1:]], color=color, lw=0.9)
+        for a in ax[:3]:
+            for v in t[inside(rpk)]:
+                a.axvline(v, color=PALE, lw=0.6, zorder=0, label="R peak of the ECG")
+        ax[0].set_title(f"{name} ({rid.replace('mimic_perform_', '')})")
+        ax[4].set(xlabel="Time (s)", xlim=seconds)
+        for a in ax:
+            low, high = a.dataLim.intervaly
+            a.set_ylim(low - 0.08 * (high - low), high + 0.12 * (high - low))
+    for a, label, tag in zip(axes[:, 0], ("ECG\n(reference)", "PPG, raw", "PPG,\nfiltered", "PPG and\nenvelope", "Inst. freq.\n(Hz)"), "abcde"):
+        a.set_ylabel(label)
+        letter(a, tag, dx=-0.2, dy=1.0)
+    fig.align_ylabels(axes[:, 0])
+    marks = {l: h for a in axes[:, 0] for h, l in zip(*a.get_legend_handles_labels())}
+    fig.legend(marks.values(), marks.keys(), loc="outside lower center", ncols=3, handlelength=2)
     return fig
 
 
@@ -526,7 +595,8 @@ def fig_groups(output_dir=OUTPUT_DIR):
 FIGURES = {
     "fig2_roc": fig_roc, "fig3_patients": fig_patients, "fig4_failures": fig_failures, "fig5_external": fig_external,
     "figS1_signals": fig_signals, "figS2_patient_features": fig_patient_features, "figS3_auc": fig_auc,
-    "figS4_protocol": fig_protocol, "importance_not_in_paper": fig_importance,
+    "figS4_protocol": fig_protocol, "figS7_preprocessing": fig_preprocessing,
+    "figS8_importance": fig_importance,
     "fig6_sequence": fig_sequence, "figS5_prv": fig_prv, "figS6_groups": fig_groups,
 }
 
@@ -536,7 +606,7 @@ def run(archive_dir=ARCHIVE_DIR, output_dir=OUTPUT_DIR):
     folder = Path(output_dir) / "paper_figures"
     folder.mkdir(parents=True, exist_ok=True)
     for name, draw in FIGURES.items():
-        argument = archive_dir if draw in (fig_signals, fig_failures) else output_dir
+        argument = archive_dir if draw in (fig_signals, fig_failures, fig_preprocessing) else output_dir
         if draw in (fig_external, fig_roc, fig_sequence, fig_prv) and not (Path(output_dir) / "external_cache" / "Fuwai_pp_10s.csv").exists():
             continue                       # needs the public Fuwai segments and VitalDB, see README
         fig = draw(argument)

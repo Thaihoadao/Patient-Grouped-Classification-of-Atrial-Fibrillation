@@ -19,7 +19,37 @@ MODELS = ("logistic_regression", "random_forest", "svm", "gradient_boosting")
 assert sorted(sum(GROUPS.values(), [])) == sorted(FEATURES)
 
 
+def single_features(output_dir=OUTPUT_DIR, partitions=10, shuffles=5):
+    """Importance of each of the 20 baseline features in the random forest: Gini, and loss of AUC in new patients."""
+    f = ev.load(output_dir)
+    y, groups, X = f.target.to_numpy(int), f.patient_id.to_numpy(), f[FEATURES].to_numpy(float)
+    gini, loss = [], []
+    for k in range(partitions):
+        s, broken, importance = np.full(len(y), np.nan), np.full((len(FEATURES), shuffles, len(y)), np.nan), []
+        for a, b in ev.patient_splits(y, groups, k):
+            fitted = make_model("random_forest").fit(X[a], y[a])
+            importance.append(fitted.named_steps["estimator"].feature_importances_)
+            s[b] = fitted.predict_proba(X[b])[:, 1]
+            rng = np.random.default_rng([k, len(b)])
+            for j in range(len(FEATURES)):
+                for r in range(shuffles):
+                    Z = X[b].copy()
+                    Z[:, j] = Z[rng.permutation(len(b)), j]
+                    broken[j, r, b] = fitted.predict_proba(Z)[:, 1]
+        gini.append(np.mean(importance, axis=0))
+        auc = ev.roc_auc_score(y, s)
+        loss.append([auc - np.mean([ev.roc_auc_score(y, v) for v in broken[j]]) for j in range(len(FEATURES))])
+    gini, loss = np.array(gini), np.array(loss)
+    group = {n: g for g, names in GROUPS.items() for n in names}
+    table = pd.DataFrame({"feature": FEATURES, "group": [group[n] for n in FEATURES],
+                          "gini": gini.mean(0), "gini_min": gini.min(0), "gini_max": gini.max(0),
+                          "permutation_loss": loss.mean(0), "permutation_min": loss.min(0), "permutation_max": loss.max(0)})
+    table.sort_values("gini", ascending=False).to_csv(output_dir / "feature_importance_by_feature.csv", index=False)
+    return table
+
+
 def run(output_dir=OUTPUT_DIR, partitions=10, shuffles=5):
+    single_features(output_dir, partitions, shuffles)
     f = ev.load(output_dir)
     y, groups, rows = f.target.to_numpy(int), f.patient_id.to_numpy(), []
     splits = [ev.patient_splits(y, groups, s) for s in range(partitions)]

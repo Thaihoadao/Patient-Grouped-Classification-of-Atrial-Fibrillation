@@ -70,12 +70,12 @@ Single stages, for example `python main.py --stages patient_statistics,paper_fig
 | `split_gain` | `eval_split_gain.csv`, `eval_split_partitions.csv` | gain from random splitting: Tables III, S4; Fig. S4 |
 | `external_validation` | `external_*.csv` | second hospital and joint training: Tables III, IV, S6-S9; Figs. 5, S4; needs PyTorch |
 | `prv_check` | `prv_hrv_*.csv` | PP against RR intervals: Section IV-A, Table S12, Fig. S5 |
-| `feature_groups` | `feature_groups.csv`, `ar_precision_check.csv` | Table S14, Fig. S6 |
+| `feature_groups` | `feature_groups.csv`, `feature_importance_by_feature.csv`, `ar_precision_check.csv` | Table S14, Figs. S6, S8 |
 | `rhythm_study` | `vitaldb_*.csv`, `sequence_joint.csv` | interval sequences: Tables S16, S17, S19; Fig. 6 |
 | `official_split` | `external_official_split.csv`, `official_split_metrics.csv` | test patients of Liu et al.: Table V; needs PyTorch |
-| `full_metrics` | `full_metrics.csv`, `fold_composition.csv`, `paired_sequence_differences.csv` | Tables S10, S13, S15; Fig. 2 |
+| `full_metrics` | `full_metrics.csv`, `fold_composition.csv`, `paired_sequence_differences.csv` | Tables S10, S13, S15, S20; Fig. 2 |
 | `embedded` | `embedded_*.csv` | C version on an emulated Cortex-M4: Tables VI, S18 |
-| `paper_figures` | `paper_figures/*.png` | Figs. 2-6, S1-S6, plus RF importance (not in the paper) |
+| `paper_figures` | `paper_figures/*.png` | Figs. 2-6, S1-S8; Fig. S7 shows the preprocessing and the Hilbert features on the PPG |
 | `export_models` | `../models/` | models trained on all patients; needs PyTorch |
 | `statistics`, `visualization`, `benchmark` | older epoch-level tests, plots, timing | background only |
 
