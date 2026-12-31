@@ -1,6 +1,6 @@
 """Figs. 2-6 of the paper and S1-S8 of the supplement, drawn from saved outputs and the raw recordings.
 
-Fig. 1 is a draw.io drawing, see paper/fig1_methods.drawio.
+Fig. 1 is a draw.io drawing, see paper_ieee/figures/fig1_methods.drawio.
 """
 from pathlib import Path
 
@@ -12,7 +12,7 @@ from scipy.signal import hilbert, welch
 from sklearn.metrics import roc_auc_score, roc_curve
 
 from pipeline.beats import bandpass, ecg_beats, ppg_beats
-from pipeline.config import ARCHIVE_DIR, OUTPUT_DIR
+from pipeline.config import ARCHIVE_DIR, OUTPUT_DIR, PROJECT_ROOT
 from pipeline.data_loader import discover_records, read_ppg, read_signal
 from pipeline.evaluation import SQI_THRESHOLD, load
 from pipeline.feature_extraction import detect_peaks
@@ -603,7 +603,7 @@ FIGURES = {
 
 def run(archive_dir=ARCHIVE_DIR, output_dir=OUTPUT_DIR):
     style()
-    folder = Path(output_dir) / "paper_figures"
+    folder = PROJECT_ROOT.parent / "figures"
     folder.mkdir(parents=True, exist_ok=True)
     for name, draw in FIGURES.items():
         argument = archive_dir if draw in (fig_signals, fig_failures, fig_preprocessing) else output_dir

@@ -1,0 +1,579 @@
+% Data splitting and signal quality in PPG-based AF detection (MIMIC PERform AF)
+% Compile with pdfLaTeX. References are in refs.bib, figures in figures/.
+% The supplement is a separate document: supplement.tex.
+% Fig. 1 is a draw.io drawing: edit figures/fig1_methods.drawio and export it as PDF (crop).
+\documentclass[conference,a4paper]{IEEEtran}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath,amssymb,bm}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{cite}
+\usepackage{microtype}
+\usepackage[hidelinks]{hyperref}
+\graphicspath{{figures/}}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\hyphenation{photo-plethys-mography photo-plethys-mo-gram}
+
+\begin{document}
+
+% Earlier title: Patient-Grouped Classification of Atrial Fibrillation From
+% Photoplethysmography and ECG in the MIMIC PERform AF Cohort
+\title{Data Splitting, Signal Quality, and Premature Beats in PPG-Based Detection of Atrial Fibrillation: A Patient-Grouped Evaluation on Three Public Datasets}
+\author{\IEEEauthorblockN{Hoang Anh Nguyen}
+\IEEEauthorblockA{School of Electrical and Electronic Engineering\\
+Hanoi University of Science and Technology\\
+Ha Noi, Vietnam\\
+Anh.NH233951@sis.hust.edu.vn}
+\and
+\IEEEauthorblockN{Xuan Bach Dinh}
+\IEEEauthorblockA{School of Electrical and Electronic Engineering\\
+Hanoi University of Science and Technology\\
+Ha Noi, Vietnam\\
+Bach.DX233953@sis.hust.edu.vn}}
+
+\maketitle
+
+\begin{abstract}
+Atrial fibrillation (AF) can be screened with photoplethysmography (PPG), but published accuracies are difficult to compare because some studies test on patients whose data were also used for training, and many discard poor recordings. We evaluated four feature-based classifiers and a convolutional neural network (CNN) on the PPG of 126 patients from two hospitals (MIMIC PERform AF, 35 patients; Fuwai, 91 patients with six rhythms) and used the ECG beat intervals of 473 further patients (VitalDB). With patients kept apart, the classifiers with 20 features reached median areas under the ROC curve (AUCs) of 0.892--0.933 on MIMIC. Random splitting of the same epochs raised their mean AUC by 0.066--0.104 and that of the CNN by 0.295. In AF, 7.8\% of the heartbeats had no detectable pulse, against 0.9\% in sinus rhythm (medians). Trained on MIMIC, the classifiers separated AF from sinus rhythm in the second hospital (AUC 0.982--0.997) but not from premature beats (0.69--0.74). Twenty-six features of the sequence of pulse intervals raised the latter to 0.84--0.88, and training on ECG intervals alone gave the same (0.87). Trained on both hospitals, the CNN reached an AUC of 0.962 in all 126 patients, and 0.971 together with the sequence features. A C version with a random forest needs 273~KB of flash and about 0.8~s per 30-s epoch on an emulated Cortex-M4 microcontroller. Studies should state how the data were split and how many epochs were rejected, and should test on other irregular rhythms.
+\end{abstract}
+
+\begin{IEEEkeywords}
+atrial fibrillation, data leakage, external validation, machine learning, microcontroller, patient-grouped cross-validation, photoplethysmography, premature beats, pulse rate variability, signal quality
+\end{IEEEkeywords}
+
+\section{Introduction}
+Atrial fibrillation (AF) appears on the electrocardiogram (ECG) as an irregular rhythm without visible P waves that lasts more than 30~s. It increases the risk of stroke and death \cite{pereira,ding}. AF often causes no symptoms or comes and goes, so long-term monitoring helps to find it. Photoplethysmography (PPG) is already built into pulse oximeters, bedside monitors, and smartwatches, and the timing and shape of the pulses carry information about the rhythm \cite{charlton22,pereira}.
+
+Many studies report high accuracy. Gill \emph{et al.} pooled 20 comparisons from 17 smartphone PPG studies and obtained a sensitivity of 94\% and a specificity of 97\%, but they rated the studies as small, of low quality, and prone to selection bias \cite{gill}. Two practices make such numbers hard to interpret. One is the removal of poor signals before testing. Of the 57 studies reviewed in \cite{ding}, 54\% excluded low-quality PPG, and one of them excluded 88.5\% of its segments. The other is that epochs of the same patient are used for both training and testing. A classifier can then learn to recognize the patient, and the error is underestimated \cite{saeb}.
+
+Both problems can be studied on the MIMIC PERform AF dataset \cite{charlton22,zenodo}, which is public and contains simultaneous PPG and ECG from 35 critically ill adults. Published results on it include accuracies of 97.7\% \cite{pedrosa} and 99.1\% \cite{pachori}, but also an area under the receiver operating characteristic curve (AUC) of 0.93 when one subject is left out at a time \cite{davies}. It is not clear how much of this difference is due to the methods and how much to the evaluation. The dataset also contains only AF and sinus rhythm. In practice a detector also meets premature beats, which can look like AF in the PPG \cite{doublecheck}.
+
+In this paper we evaluate five types of model on the PPG of 126 patients from two hospitals. The second dataset contains premature beats and tachycardias. A third dataset with the beat intervals of 473 patients is used to train and test features of the rhythm alone. The main contributions are:
+\begin{itemize}
+\item We measure how much random splitting raises the results on both PPG datasets, with confidence intervals over patients.
+\item We use the simultaneous ECG to measure how far pulse intervals differ from RR intervals in AF, and to trace the errors to single patients. Two recordings without a usable pulse cause most of the false alarms and a large part of the gain from random splitting, and a published quality threshold finds both.
+\item We test the models in the hospital that they were not trained in, without any tuning. They transfer for AF against sinus rhythm, but call most segments with premature beats AF.
+\item We show that features of the order of the intervals remove a large part of this weakness, also when they are trained on ECG intervals only.
+\item We compare our results with published ones on the same test patients, and give the memory and the run time of the models on a microcontroller.
+\end{itemize}
+
+\section{Related Work}
+The first PPG detectors applied thresholds, Markov models, or logistic regression to the intervals between pulses \cite{pereira}. These methods need reliable beat detection. Charlton \emph{et al.} compared 15 open-source detectors and found that eight of them had F1 scores of at least 90\% when there was no movement. The scores were lower in AF (92--97\%) than in sinus rhythm (99--100\%) \cite{charlton22}.
+
+Premature beats are a known problem of these methods. Lake and Moorman separated AF from sinus rhythm with the sample entropy of as few as 12 RR intervals, and most of their remaining errors were atrial or ventricular ectopy \cite{lake}. Han \emph{et al.} added a detector of premature beats to a smartwatch algorithm, which raised its sensitivity for AF from 94.6\% to 98.2\% and its specificity from 95.8\% to 97.9\% \cite{han}.
+
+The interval between two pulses is also not the same as the RR interval. Between the R peak and the pulse at the finger lie the pre-ejection period and the travel time of the pulse wave, and both vary from beat to beat \cite{yuda}. Pulse rate variability (PRV) is therefore not identical to heart rate variability (HRV).
+
+Later studies added spectral, entropy, and waveform features and used support vector machines, decision trees, or nearest-neighbor classifiers. More recent work trains convolutional and recurrent networks on the raw waveform \cite{pereira,ding}. Motion artifacts can make sinus rhythm look like AF, and discarding the corrupted segments can remove a large part of the recording \cite{pereira}.
+
+Validation also differs between studies. Leakage between training and test data has been found in 294 papers from 17 fields, and samples of the same person on both sides of the split are one form of it \cite{kapoor}. Among the PPG studies listed in \cite{ding}, one split time slots 75\%/25\% without regard to patients, another did not say how the patients were assigned to the folds, and others left out whole subjects. The results published on the two datasets used here differ in the same way and are compared in Section~\ref{sec:previous}.
+
+Some detectors have been run on microcontrollers. Classifiers of seven RR-interval features needed 0.07--1.9~ms per recording on a Cortex-M4 at 64~MHz, without the detection of the R peaks \cite{zylinski}. A quantized network for PPG needed 676~ms per 30-s window at the same clock rate, 527~ms of it for preprocessing \cite{choi}.
+
+\section{Methods}
+\subsection{Datasets}
+\label{sec:data}
+We used the PPG of two public datasets with 126 patients in total, 89 of them with AF, and the beat annotations of a third dataset. The first is version 2.0 of the MIMIC PERform AF dataset \cite{zenodo}, called MIMIC below, which was extracted from the MIMIC-III Waveform Database \cite{wave,mimic}. It contains 20~min of bedside-monitor data from each of 35 adults, 19 in AF and 16 in normal sinus rhythm (non-AF). The labels come from manual ECG annotations by cardiologists \cite{charlton22,bashar19,bashar20}. All signals are sampled at 125~Hz. The PPG was recorded at the fingertip. The ECG is lead II in 32 patients, lead V in two, and lead III in one. The dataset authors chose records with few flat-line segments \cite{charlton22}. We did not exclude any further data.
+
+Each recording has 150,001 samples and was cut into 40 non-overlapping epochs of 30~s (3,750 samples). This gives 1,400 epochs (760 AF, 640 non-AF), with one recording per patient. Six recordings have missing PPG samples (at most 1.2\% of a recording, in patient p062160). The PPG is also stored on different scales. The values lie between 0 and 1 in 23 recordings and reach 2.2--4.0 in the other 12, of which 7 are AF. The raw amplitude can therefore not be compared between patients.
+
+The second dataset is the public part of the dataset of Liu \emph{et al.} \cite{liu}, called Fuwai below. It was recorded with a bedside monitor and a fingertip sensor at Fuwai Hospital, Beijing, from patients who lay supine during catheter ablation. The public part has 91 patients and 46,827 PPG segments of 10~s, sampled at 100~Hz. From the simultaneous ECG, two cardiologists labeled each segment as sinus rhythm (14,604 segments), premature atrial contraction (PAC, 3,773), premature ventricular contraction (PVC, 4,425), supraventricular tachycardia (SVT, 5,677), ventricular tachycardia (VT, 2,179), or AF (16,169). In contrast to MIMIC, a patient has several rhythms: all 91 patients have segments in sinus rhythm and 70 of them also have AF. The authors had filtered the PPG at 0.5--10~Hz, scaled each segment to 0--1, and removed segments with artifacts, 19.4\% in the full dataset \cite{liu}. The ECG is not public.
+
+The third dataset is the VitalDB arrhythmia database \cite{vitalarr}. It gives the time and the type of every heartbeat in about 20~min of ECG from each of 482 operations (473 patients) and one of ten rhythm labels for every stretch, checked by at least two of five anesthesiologists. The ECG comes from the VitalDB dataset \cite{vitaldb}, and the stretches were chosen by a screening algorithm because they looked arrhythmic. AF and atrial flutter share one label. We used only these annotations and no waveform. They were cut into windows of 10, 30, 60, or 120~s that lie within one stretch of a single rhythm. Stretches labeled as noise and windows with a beat of poor signal quality were left out, which leaves 46,112 windows of 10~s from 473 patients, 107 of them with AF or flutter.
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{fig1_methods.pdf}
+\caption{Overview of the method. (a) Processing steps, with 7~s of one AF recording as example. The combined set PPG-9 + ECG-4 and the sequence features are not drawn. (b) Structure of the CNN. The numbers give channels @ samples after each block. (c) Epochs in one test fold when patients are kept apart and when epochs are shuffled (schematic, 10 patients with 10 epochs each). LR: logistic regression, RF: random forest, SVM: support vector machine, GB: gradient boosting.}
+\label{fig:methods}
+\end{figure*}
+
+\subsection{Preprocessing}
+Missing samples were filled by linear interpolation over the whole recording. For the baseline features, each epoch was filtered with a Butterworth band-pass filter of design order 4 (0.5--8.0~Hz), applied forward and backward to avoid phase shift, and then linearly detrended. Fig.~S7 shows each step on the PPG, with the simultaneous ECG as a reference. This band includes pulse rates from 30~beats/min and the lower harmonics of the pulse. For the amplitude-independent features and the CNN, the same filter was applied to the whole recording before it was cut, so that there are no filter transients at the epoch borders, and each epoch was scaled to zero mean and unit standard deviation (SD).
+
+\subsection{Features}
+We call the time between two systolic peaks of the PPG the pulse-to-pulse (PP) interval and its variation PRV, and use the terms RR interval and HRV only for the ECG. All PPG features, including those of the PP intervals, are computed from the PPG alone. No R peak is used to find a pulse. The ECG serves only as a reference (Section~\ref{sec:beats}).
+
+Table~\ref{tab:features} lists the feature sets. \emph{PPG-20} is the baseline. Its systolic peaks are found with fixed rules: a peak is a local maximum of the filtered epoch with a prominence of at least 0.15~SD, and of two peaks closer than 0.30~s only the higher one is kept. Sample entropy \cite{richman} was computed on the waveform with $m=2$ and $r=0.20$~SD. The autoregressive coefficients were obtained from the Yule--Walker equations \cite{yule,walker}, the envelope and the instantaneous frequency from the analytic signal \cite{feldman}, and the spectrum with Welch's method \cite{welch} using 1,024-sample Hann windows and 50\% overlap (resolution 0.122~Hz). Spectral entropy is
+\begin{equation}
+H=-\sum_k p_k\log_2 p_k ,
+\end{equation}
+where $p_k$ is the share of the total power in frequency bin $k$. After detrending, the epoch mean is zero and the root mean square (RMS) equals the SD, so one feature of this set is empty and one is a duplicate. They were kept as part of the original baseline.
+
+\emph{PPG-9} is a smaller set that was defined after we had looked at the errors of the baseline, so its results are exploratory. Amplitude, autoregressive, and duplicate features were removed, and features of the irregularity of the PP intervals were added. Pulses were detected with MSPTDfast \cite{msptd} as implemented in NeuroKit2 \cite{nk}. This detector uses no amplitude threshold. In overlapping windows of 6~s it marks a sample as a peak when it is higher than the samples at every distance up to a scale that is chosen from the signal itself, and then moves the mark to the highest sample nearby. \emph{ECG-4} contains the same four interval features computed from the ECG R peaks (NeuroKit2 detector). It shows what can be achieved from the rhythm itself.
+
+\emph{Sequence-26} describes the order of the intervals. The CV and RMSSD only measure how much the intervals vary, and a rhythm with regular premature beats varies as much as AF. The 26 features (Table~S11) add, among others, the sample entropy of the intervals divided by their median ($m=1$, tolerance 0.06), their autocorrelation, the share of short intervals that are followed by a long one, the variation that is left after such pairs are removed, and the variance that remains when a pattern of two, three, or four beats is subtracted. They can be computed from PP or from RR intervals. The set was defined after the errors on premature beats were known, but before any of its values had been computed on a dataset.
+
+\begin{table}[!t]
+\caption{Features Computed per Epoch}
+\label{tab:features}
+\centering
+\footnotesize
+\begin{tabular}{@{}lL{4.75cm}l@{}}
+\toprule
+Set & Features & Group \\
+\midrule
+PPG-20 & Mean, SD, RMS & Amplitude \\
+ & Peak count; mean and SD of the PP interval & Timing \\
+ & Sample entropy ($m=2$, $r=0.20$~SD) & Complexity \\
+ & Yule--Walker coefficients of order 4 (four features) & Autoregressive \\
+ & Mean and SD of the envelope; mean sine and cosine of the phase; mean and SD of the instantaneous frequency & Hilbert \\
+ & Peak frequency, total power, spectral entropy & Spectrum \\
+\midrule
+PPG-9 & PP interval: mean, CV, RMSSD/mean, turning point ratio & Timing \\
+ & Spectral entropy and peak frequency within 0.5--8~Hz & Spectrum \\
+ & Sample entropy, envelope CV, SD of the instantaneous frequency & Waveform \\
+\midrule
+ECG-4 & RR interval: mean, CV, RMSSD/mean, turning point ratio & Timing \\
+\midrule
+Sequence-26 & PP or RR interval: the four above and 22 features of distribution, order, and pattern & Timing \\
+\bottomrule
+\end{tabular}
+
+\vspace{3pt}
+\parbox{\columnwidth}{\scriptsize CV: coefficient of variation. RMSSD: root mean square of successive differences. Intervals outside 0.30--2.50~s are ignored in PPG-9 and ECG-4.}
+\end{table}
+
+\subsection{PRV Against HRV, Signal Quality, and ECG Check}
+\label{sec:beats}
+PPG pulses were matched one to one with ECG R peaks within $\pm$150~ms, as in \cite{charlton22}, after removing one constant delay per recording. The F1 score was computed per patient for both detectors. The two signals were recorded together, so the PP interval of the pulses of two successive heartbeats can be compared directly with their RR interval. We give the mean and the SD of the difference PP~$-$~RR, the share of R peaks without a pulse, and the same share after short RR intervals (below 0.8 times the median). To see what the difference means for the detection of AF, the four interval features were also computed from the PPG (PP-4) and compared with ECG-4 in the same classifiers.
+
+Signal quality was measured from the PPG only, with the template-matching part of the index of Orphanidou \emph{et al.} \cite{orph}. It is the mean correlation between each pulse of an epoch and the average pulse of that epoch. Epochs below the published PPG threshold of 0.86 \cite{orph,charlton17} were marked as uninterpretable. The index was developed for 10-s segments and is applied here to 30-s epochs. The original index also checks the heart rate and the regularity of the intervals. We did not use these rules because they would reject AF. The models were not retrained after this step, so only the set of scored epochs changes.
+
+The ECG was also used to check the rhythm of each recording. In sinus rhythm the same P wave comes before every QRS complex, so we measured how similar this part of the signal is from beat to beat. P-wave repeatability is the mean correlation between the signal from 240 to 72~ms before each R peak and the average of the same interval over the other beats of the recording. Beats whose QRS complex had a correlation below 0.80 with the median QRS were counted as ectopic and left out, together with the beat after them. The definition was fixed before it was applied and was computed once for all 35 patients.
+
+\subsection{Models}
+\label{sec:models}
+Fig.~\ref{fig:methods} shows the processing steps. Let $\bm{x}$ be the vector of the $p$ features of an epoch, and $\bm{z}$ the same vector after median imputation and standardization, both fitted on the training folds. Each model gives a probability $P$ of AF, and an epoch is classified as AF when $P\ge 0.5$. Class weights compensate for the different numbers of AF and non-AF epochs. The settings, listed in Table~S1 of the supplement, are library defaults or common values and were not tuned. The effect of tuning was tested with nested cross-validation (Section~\ref{sec:validation}).
+
+\subsubsection{Logistic regression (LR)}
+LR \cite{stoltz} uses a linear combination of the standardized features,
+\begin{equation}
+P=\sigma(\beta_0+\bm{\beta}^{\mathsf T}\bm{z}),\qquad \sigma(t)=\frac{1}{1+e^{-t}} .
+\end{equation}
+The coefficients are found by minimizing the weighted log loss with an L2 penalty.
+
+\subsubsection{Random forest (RF)}
+RF \cite{breiman} averages the output of $T=300$ decision trees,
+\begin{equation}
+P=\frac{1}{T}\sum_{t=1}^{T}\pi_t(\bm{x}) ,
+\end{equation}
+where $\pi_t(\bm{x})$ is the weighted fraction of AF epochs in the leaf of tree $t$ that contains $\bm{x}$. Each tree is grown on a bootstrap sample, and $\sqrt{p}$ randomly chosen features are considered at each split.
+
+\subsubsection{Support vector machine (SVM)}
+The SVM \cite{cortes} with a radial basis function kernel computes
+\begin{equation}
+f(\bm{z})=\sum_i \alpha_i y_i \exp\!\left(-\gamma\lVert\bm{z}-\bm{z}_i\rVert^2\right)+b ,
+\end{equation}
+where $\bm{z}_i$ are the support vectors and $y_i=\pm1$ their labels. The value $f(\bm{z})$ is converted to a probability by Platt scaling. In scikit-learn this step uses five internal folds of the training data that do not take the patients into account. No test patient is involved, but the position of the cut-off can be affected.
+
+\subsubsection{Gradient boosting (GB)}
+GB \cite{friedman} builds the trees one after another. Each new tree $h_m$ is fitted to the gradient of the loss of the trees before it,
+\begin{equation}
+F_m(\bm{x})=F_{m-1}(\bm{x})+\eta\,h_m(\bm{x}),\qquad P=\sigma\!\left(F_M(\bm{x})\right),
+\end{equation}
+with $M=100$ trees and a learning rate of $\eta=0.1$.
+
+\subsubsection{Convolutional neural network (CNN)}
+The CNN works on the waveform and uses no handcrafted features. The input is a filtered and standardized epoch resampled to 25~Hz (750 samples), so the network does not see the amplitude of the recording. It has five blocks, each with a convolution of length 7, batch normalization, a rectified linear unit (ReLU), and max pooling by 2 (Fig.~\ref{fig:methods}b). The output of the last block is averaged over time and passed through dropout to one linear unit. The design follows the fully convolutional baseline of Wang \emph{et al.} \cite{wang}, with pooling added. It has 75,921 parameters, and each value before the averaging depends on 8.7~s of signal. The network minimizes the weighted log loss
+\begin{equation}
+L=-\frac{1}{N}\sum_{n=1}^{N}\left[w\,y_n\ln P_n+(1-y_n)\ln(1-P_n)\right],
+\end{equation}
+where $y_n$ is 1 for AF and 0 for non-AF, and $w$ is the ratio of non-AF to AF epochs in the training folds. In training, each batch was shifted circularly by a random amount and a small amount of noise was added. Early stopping was not used because no separate validation patients were available. In the main partition (Section~\ref{sec:validation}) the probabilities of three networks with different random initializations were averaged. The other partitions used one network each.
+
+GB and the CNN were added after the results of LR, RF, and the SVM were known. Their settings were fixed before the first test and were not changed afterwards.
+
+\subsection{Validation}
+\label{sec:validation}
+All models were evaluated with five-fold cross-validation, stratified by class and grouped by patient, so that all 40 epochs of a patient are in the same fold (Fig.~\ref{fig:methods}c). With 19 AF and 16 non-AF patients, four folds of the main partition contain 4 AF and 3 non-AF patients and one contains 3 and 4 (Table~S10). In every fold of the 50 partitions described below either 3 or 4 of the 7 patients have AF, so the balance between the classes is nearly the same everywhere. Imputation, standardization, and training used only the training folds. The result depends on how the patients fall into the folds. We therefore repeated the procedure with 50 random partitions (10 for the CNN, which takes much longer to train) and give the median. The partition of our first analysis is used for confidence intervals and for the analysis of single patients. We call it the main partition. Leave-one-patient-out testing and nested cross-validation, in which four inner folds grouped by patient select the hyperparameters and the cut-off \cite{varma}, are reported in the supplement for all models except the CNN.
+
+In a further experiment the epochs were shuffled and assigned to the five folds without regard to patients (10 partitions, 3 for the CNN). This is not a valid evaluation. It was done to measure the gain from random splitting, which we define as the mean over the shuffled partitions minus the mean over the patient-grouped partitions. The gain was computed on all epochs, on the epochs accepted by the quality threshold, and without two recordings whose PPG turned out to have no usable pulse.
+
+For comparison without machine learning, spectral entropy alone was used as a score, with the cut-off chosen on the training patients. The contribution of each group of the 20 features, such as the autoregressive and the Hilbert features, was measured in 10 partitions in three ways: with this group alone, with all features except this group, and by permuting the values of the group between the epochs of the test fold.
+
+Besides the AUC we report sensitivity (recall), specificity, precision, negative predictive value, F1 score, Matthews correlation coefficient, balanced accuracy, accuracy, area under the precision--recall curve, Brier score, and expected calibration error (Table~S13).
+
+\subsection{Exchange Between the Hospitals and Joint Training}
+\label{sec:extmethod}
+Both datasets were brought into the same form. The filtered MIMIC recordings were cut into 4,200 epochs of 10~s, and the Fuwai segments were resampled to 125~Hz and low-pass filtered at 8~Hz. Every epoch was then scaled to 0--1 and linearly detrended, so the amplitude features refer to the scaled epoch. Features, models, settings, and the cut-off of 0.5 are the same as before, and the CNN input has 250 instead of 750 samples. The models were trained on all MIMIC patients and tested once on all Fuwai segments, and the other way round. For training we used at most 120 randomly chosen segments of each Fuwai patient (10,770 in total), which is the number of 10-s epochs of a MIMIC patient. AF was compared with all other rhythms together and with each kind of rhythm. For patients with at least 20 segments of AF and 20 of other rhythms we also computed the AUC within the patient.
+
+The experiment with random splitting was repeated on the 10-s epochs of both datasets, with 10 partitions of each kind (3 shuffled ones for the CNN). To see whether the CNN is limited by the number of patients, it was trained on 14, 28, or 72 Fuwai patients with at most 1,680 segments in total and tested on the patients of the left-out fold (3 repeats). In a second experiment every training patient gave 60 segments, in one arm 30 with AF and 30 without, and in the other arm 60 of only one kind, as in MIMIC. The patients, the number of segments, and the share of AF were the same in both arms (5 repeats).
+
+Finally, all models were trained on both hospitals together. The five folds of each partition are those already used within each dataset, joined fold by fold, so that training on the same hospital, on the other hospital, and on both is compared on the same patients (10 partitions). A test patient is never in the training data.
+
+The sequence features were tested in three ways. Models trained on the RR intervals of VitalDB (at most 20 windows of 10~s per patient and rhythm) or on the PP intervals of MIMIC were scored once on the PPG of the other hospitals. The joint training was repeated with the sequence features. Within VitalDB, AF was compared with each other rhythm for the four window lengths (5 partitions, patients kept apart).
+
+For a direct comparison with Liu \emph{et al.} \cite{liu}, we used the split that they published. Their 45 test patients (23,384 segments) are in the public data, and so are the 46 validation patients, but not the 137 patients on whom they trained. We trained on all segments of the 46 validation patients and scored the 45 test patients. For their six-rhythm task the CNN got six outputs and the ordinary cross-entropy. Nothing else was changed.
+
+The exchange between the hospitals was designed before any model was scored on Fuwai. The AUCs for AF against premature beats and against tachycardia, the experiment with one kind of segment per patient, the joint training, the sequence features, and the test on the published split were added after the first results.
+
+\subsection{Implementation on a Microcontroller}
+\label{sec:mcumethod}
+To measure the cost of the method, the whole chain from the raw epoch to the probability was written in C with single precision and without heap: filtering, detrending, the 20 features, and the stored models trained on all 35 MIMIC patients. The CNN runs without quantization. The code was compiled with GCC (\texttt{-O2}) for an STM32F405, a Cortex-M4 with floating-point unit, 1~MB of flash, and 128~KB of main memory (RAM). Flash is the size of the program with the model. RAM is the static memory plus the deepest use of the stack.
+
+We had no board, so the firmware ran in the emulator QEMU \cite{qemu}, which counts the instructions, on the first epoch of each of the 35 recordings. The clock cycles were estimated for five of these epochs from the number of times that every instruction was executed and its duration in the reference manual of the processor \cite{armtrm}. Waiting times of the flash and stalls between instructions are not included. The times are therefore estimates and not measurements on a chip. The C code was compared with the Python code on all 1,400 epochs. For reference, the run time of the Python code was measured on one core of a server (Intel(R) Xeon(R) Processor @ 2.30GHz).
+
+\subsection{Statistical Analysis}
+The 40 epochs of a patient are not independent, and treating them as independent violates an assumption of the usual two-sample tests \cite{chicco}. Features were therefore compared between the classes using the median of each patient (19 vs.\ 16) and the two-sided Mann--Whitney $U$ test, exact where there were no ties. The false discovery rate over the 20 features was controlled with the Benjamini--Hochberg procedure \cite{bh}, and the AUC of the patient medians is given as effect size.
+
+The 95\% confidence intervals (CIs) are percentile intervals from a bootstrap that resamples whole patients within each class \cite{rutter}, with 2,000 resamples (5,000 for the single features). They describe the uncertainty from the patients in the test data and do not include the variation from retraining the models. Two classifiers were compared by the difference of their pooled AUCs under the same resampling, and the gain from random splitting was treated in the same way. Pooled values use the out-of-fold predictions of all 1,400 epochs. On Fuwai, where most patients have both classes, patients were resampled without strata.
+
+The analysis was done in Python 3.13 with scikit-learn 1.9.1, PyTorch 2.16.0, SciPy 1.18.1, and NeuroKit2 0.2.12.
+
+\section{Results}
+\subsection{Beat Detection and PRV Against HRV}
+\label{sec:prv}
+Fig.~S1 shows one recording of each class. In AF the intervals are irregular and the harmonics of the spectrum are smeared, which increases the spectral entropy.
+
+The simple peak rule of the baseline performed about as well against the ECG as the specialized detector. Its median F1 score per patient was 0.969 in AF and 0.986 in non-AF, and that of MSPTDfast was 0.957 and 0.993. Both failed on patient p062160 (F1 0.53 and 0.47).
+
+Table~S12 and Fig.~S5 compare the PP and RR intervals of the 33 recordings with a usable pulse. Where both R peaks had a pulse, the intervals agreed well. The mean difference was at most 2.3~ms in any patient, and its SD had a median of 22~ms in AF and 14~ms in non-AF. This is small against the variation of the rhythm in AF, and the CV of the matched intervals was nearly the same in both signals (medians of 0.188 and 0.187). In sinus rhythm the same error is not small, and the CV rose from 0.047 to 0.051.
+
+The main difference in AF is missing pulses. In the median AF patient 7.8\% of the R peaks had no pulse, compared with 0.9\% in non-AF. After a short RR interval the share was 24\%, and after other intervals 2.6\%. An early beat ejects less blood, and its pulse can be too weak to be found. Each missing pulse joins two RR intervals into one long PP interval. In whole epochs of AF the median CV was therefore 0.251 in the PPG and 0.197 in the ECG. PRV thus overstates the irregularity of AF. This does not hide AF, but the four interval features separated the classes less well when they came from the PPG (median AUC 0.858--0.932) than from the ECG (0.970--0.978).
+
+The ECG check agrees with the reference labels in all 35 patients. P-wave repeatability was 0.91--0.99 in the non-AF patients and at most 0.52 in the AF patients. RR variability alone separated 34 of the 35 patients. The median RR coefficient of variation was at least 0.113 in every AF patient and at most 0.092 in the non-AF patients, except for p062160 (0.167), who has frequent ectopic beats (Section~\ref{sec:errors}).
+
+\subsection{Single Features}
+When epochs are compared, 15 of the 20 baseline features differ between the classes at $p<0.05$. When patients are compared, four features do (Table~S2). After control of the false discovery rate two remain, spectral entropy (AUC 0.94 [0.84, 1.00]) and the SD of the PP interval (AUC 0.79 [0.60, 0.95]). The SD of the epoch has $p=4.0\times10^{-8}$ over epochs but $p=0.33$ over patients.
+
+The autoregressive and Hilbert features contribute little. None of the four autoregressive coefficients differs between the patients of the two classes ($p\ge0.76$). Of the six Hilbert features only the SD of the instantaneous frequency does ($p=0.008$, $q=0.054$). Without the autoregressive group the mean AUC of the classifiers changed by $-0.006$ to $+0.005$, without the Hilbert group by $-0.028$ to $+0.003$, and without the spectral group by $-0.212$ to $-0.125$ (Table~S14, Fig.~S6). In the RF (Fig.~S8) spectral entropy and the SD of the PP interval are the two most important features. The six Hilbert features together have 23\% of the Gini importance and the four autoregressive coefficients 2\%. In new patients, however, permuting any one of these ten features lowered the AUC by at most 0.004. The autoregressive coefficients also suffer from rounding errors in single precision, but computing them in double precision did not change this result (Table~S14).
+
+The classes still overlap in spectral entropy (Fig.~S2). Fourteen of the 16 non-AF patients lie at or below 3.16~bits and all 19 AF patients at or above 3.39~bits. The other two non-AF patients, p062160 and p087675, have 4.41 and 4.17~bits and lie among the AF patients.
+
+\subsection{Classification With Patients Kept Apart}
+\label{sec:apart}
+\begin{table*}[!t]
+\caption{Classification of 30-s Epochs With Patients Kept Apart}
+\label{tab:main}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}llcccccc@{}}
+\toprule
+ & & All partitions & \multicolumn{5}{c}{Main partition} \\
+\cmidrule(lr){3-3}\cmidrule(l){4-8}
+Features & Model & Median AUC [2.5th, 97.5th pct.] & AUC [95\% CI] & Sensitivity [95\% CI] & Specificity [95\% CI] & Accuracy & Patients correct \\
+\midrule
+Spectral entropy & Cut-off & 0.930 & 0.930 [0.834, 0.993] & 0.96 [0.88, 1.00] & 0.81 [0.64, 0.95] & 0.891 & -- \\
+\midrule
+PPG-20 (baseline) & LR & 0.906 [0.877, 0.937] & 0.920 [0.803, 0.992] & 0.93 [0.84, 0.99] & 0.85 [0.68, 0.97] & 0.892 & 32/35 \\
+ & RF & 0.892 [0.869, 0.928] & 0.924 [0.827, 0.988] & 0.94 [0.85, 0.99] & 0.83 [0.65, 0.96] & 0.887 & 32/35 \\
+ & SVM & 0.933 [0.898, 0.954] & 0.950 [0.889, 0.988] & 0.93 [0.83, 0.99] & 0.78 [0.61, 0.91] & 0.858 & 31/35 \\
+ & GB$^{a}$ & 0.916 [0.898, 0.938] & 0.946 [0.875, 0.991] & 0.95 [0.87, 0.99] & 0.83 [0.66, 0.96] & 0.894 & 32/35 \\
+\midrule
+PPG-9 (exploratory) & LR & 0.964 [0.945, 0.978] & 0.965 [0.918, 0.994] & 0.94 [0.87, 0.99] & 0.86 [0.70, 0.98] & 0.906 & 32/35 \\
+ & RF & 0.967 [0.950, 0.977] & 0.978 [0.948, 0.995] & 0.96 [0.92, 0.99] & 0.84 [0.67, 0.97] & 0.906 & 33/35 \\
+ & SVM & 0.979 [0.971, 0.986] & 0.984 [0.961, 0.996] & 0.97 [0.94, 0.99] & 0.88 [0.76, 0.97] & 0.930 & 33/35 \\
+ & GB$^{a}$ & 0.971 [0.946, 0.983] & 0.983 [0.958, 0.996] & 0.97 [0.94, 0.99] & 0.86 [0.70, 0.97] & 0.918 & 33/35 \\
+\midrule
+ECG-4 (reference) & LR & 0.970 [0.942, 0.972] & 0.971 [0.923, 0.998] & 0.95 [0.90, 0.99] & 0.93 [0.84, 0.99] & 0.941 & 34/35 \\
+ & RF & 0.974 [0.951, 0.978] & 0.977 [0.943, 0.997] & 0.97 [0.92, 0.99] & 0.93 [0.83, 0.99] & 0.950 & 34/35 \\
+ & SVM & 0.978 [0.947, 0.982] & 0.981 [0.951, 0.999] & 0.96 [0.90, 1.00] & 0.93 [0.83, 0.99] & 0.947 & 33/35 \\
+\midrule
+PPG-9 + ECG-4 & LR & 0.970 [0.962, 0.982] & 0.970 [0.925, 0.997] & 0.96 [0.91, 0.99] & 0.87 [0.73, 0.98] & 0.918 & 33/35 \\
+ & RF & 0.981 [0.973, 0.984] & 0.984 [0.953, 0.999] & 0.96 [0.91, 0.99] & 0.93 [0.81, 0.99] & 0.944 & 34/35 \\
+ & SVM & 0.989 [0.985, 0.992] & 0.990 [0.975, 0.998] & 0.98 [0.97, 1.00] & 0.91 [0.78, 0.99] & 0.949 & 34/35 \\
+\midrule
+PPG waveform & CNN$^{a}$ & 0.703 [0.632, 0.750] & 0.732 [0.566, 0.875] & 0.93 [0.84, 0.99] & 0.37 [0.15, 0.61] & 0.673 & 24/35 \\
+\bottomrule
+\end{tabular}
+
+\vspace{3pt}
+\parbox{\textwidth}{\scriptsize Pooled out-of-fold predictions of 1,400 epochs (760 AF, 640 non-AF). All partitions: 50 random partitions, for the CNN 10 partitions with the range in brackets. This interval describes the partition only. The 95\% CI is from a bootstrap over the 35 patients. Patients correct: mean probability over the 40 epochs of a patient, cut-off 0.5. $^{a}$Added after the results of LR, RF, and the SVM were known.}
+\end{table*}
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.96\textwidth]{fig2_roc.pdf}
+\caption{ROC curves and confusion matrices for patients not used for training. (a) MIMIC, main partition, baseline features or waveform (CNN). (b) Both hospitals, average curve of 10 partitions. (c) Epochs at the cut-off of 0.5 (for both hospitals the mean over the partitions) and share of each label. RF+seq.: RF on PPG-9 and the sequence features (Section~\ref{sec:sequence}). CNN+GB: mean probability of the CNN and of GB on the sequence features.}
+\label{fig:roc}
+\end{figure*}
+Table~\ref{tab:main} gives the main results, and Fig.~\ref{fig:roc} shows the ROC curves and confusion matrices. With the baseline features the median AUC over 50 partitions was 0.906 for LR, 0.892 for RF, 0.933 for the SVM, and 0.916 for GB. The main partition was more favorable (0.920--0.950). Leave-one-patient-out testing gave 0.891--0.937, and tuning did not clearly improve the result (Table~S3).
+
+We found no reliable difference between the four classifiers. In the main partition the largest difference in AUC was $+0.029$ [$-0.027$, $+0.114$] between the SVM and LR. The interval is wide, so differences of up to about 0.1 cannot be excluded. The precision of the four classifiers was 0.83--0.88, the F1 score 0.88--0.91, and the Matthews correlation 0.72--0.79. All metrics are in Tables~S13 and S15, and the confusion matrices of all models in Table~S20.
+
+The 20 features were also not clearly better than one feature. Spectral entropy alone had an AUC of 0.930 [0.834, 0.993]. The four classifiers differed from it by $-0.010$ to $+0.019$, and all four intervals include zero.
+
+The nine amplitude-independent features gave median AUCs of 0.964--0.979. In the main partition they were 0.035--0.054 above spectral entropy alone, with lower limits close to zero. The four ECG interval features gave median AUCs of 0.970--0.978, and the two sets together 0.970--0.989.
+
+\subsection{Gain From Random Splitting}
+\label{sec:protocol}
+\begin{table*}[!t]
+\caption{Gain in AUC When Epochs Are Split at Random Instead of by Patient}
+\label{tab:gain}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lccccccccc@{}}
+\toprule
+ & \multicolumn{3}{c}{MIMIC, all epochs} & \multicolumn{3}{c}{MIMIC, accepted epochs} & \multicolumn{3}{c}{Fuwai} \\
+\cmidrule(lr){2-4}\cmidrule(lr){5-7}\cmidrule(l){8-10}
+Model & Apart & Shuffled & Gain [95\% CI] & Apart & Shuffled & Gain [95\% CI] & Apart & Shuffled & Gain [95\% CI] \\
+\midrule
+LR & 0.907 & 0.990 & $+0.083$ [$+0.009$, $+0.205$] & 0.985 & 0.997 & $+0.012$ [$+0.002$, $+0.028$] & 0.880 & 0.892 & $+0.012$ [$+0.008$, $+0.016$] \\
+RF & 0.893 & 0.998 & $+0.104$ [$+0.025$, $+0.217$] & 0.962 & 0.999 & $+0.037$ [$+0.008$, $+0.076$] & 0.926 & 0.957 & $+0.030$ [$+0.020$, $+0.044$] \\
+SVM & 0.932 & 0.997 & $+0.066$ [$+0.019$, $+0.133$] & 0.971 & 0.999 & $+0.028$ [$+0.007$, $+0.060$] & 0.926 & 0.948 & $+0.023$ [$+0.015$, $+0.031$] \\
+GB & 0.916 & 0.998 & $+0.082$ [$+0.011$, $+0.185$] & 0.984 & 0.998 & $+0.015$ [$+0.003$, $+0.032$] & 0.930 & 0.959 & $+0.029$ [$+0.020$, $+0.040$] \\
+CNN & 0.705 & 0.999 & $+0.295$ [$+0.156$, $+0.448$] & 0.714 & 1.000 & $+0.285$ [$+0.133$, $+0.453$] & 0.975 & 0.989 & $+0.014$ [$+0.008$, $+0.021$] \\
+\bottomrule
+\end{tabular}
+
+\vspace{3pt}
+\parbox{\textwidth}{\scriptsize Mean pooled AUC. MIMIC: 30-s epochs, 50 partitions with patients apart and 10 shuffled (CNN: 10 and 3). Fuwai: 10-s segments, AF against all other rhythms, 10 and 10 partitions (CNN: 10 and 3). LR, RF, SVM, and GB use the 20 baseline features. The CI is from a paired bootstrap over patients. The AUC with shuffled epochs is not a valid estimate.}
+\end{table*}
+Table~\ref{tab:gain} compares the two ways of splitting, and Fig.~S4 shows the single partitions. The epochs, features, and settings were the same. Random splitting raised the mean AUC by 0.066--0.104 for the feature-based classifiers and by 0.295 for the CNN. The accuracy rose by 8--13 and 33 percentage points (Table~S4). All confidence intervals exclude zero.
+
+For the feature-based classifiers, 58--85\% of the gain disappeared when only the epochs accepted by the quality threshold were scored. The remaining gain was 0.012--0.037, still with intervals above zero. The reason is mainly the two patients with a failed PPG (Section~\ref{sec:errors}). With patients kept apart, nearly all of their epochs are called AF. With shuffled epochs, other epochs of the same two patients are in the training data, and the classifiers learn their label. In one shuffled partition the SVM misclassified 1 of their 80 epochs, compared with 75 when patients were kept apart. For the CNN the gain was nearly the same on the accepted epochs (0.285).
+
+On Fuwai the gain was much smaller, 0.012--0.030 for the feature-based classifiers and 0.014 for the CNN, but all intervals again exclude zero. The shorter epochs are not the reason, because on 10-s epochs of MIMIC the gains were 0.071--0.086 and 0.291 (Table~S7).
+
+\subsection{Origin of the Errors}
+\label{sec:errors}
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.95\textwidth]{fig3_patients.pdf}
+\caption{(a) Mean out-of-fold AF probability of each patient for LR, RF, and the SVM with the baseline features (dashed line: cut-off of 0.5). (b) Mean pulse-quality index of each patient (dashed line: threshold of 0.86). Patients are sorted by class and by mean probability.}
+\label{fig:patients}
+\end{figure*}
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.95\textwidth]{fig4_failures.pdf}
+\caption{Ten seconds of raw ECG and PPG from the four patients with the most errors. Ticks mark the detected R peaks. (a), (b) Non-AF patients with a repeatable P wave on the ECG but no usable pulse in the PPG; (a) also has ectopic beats. (c) Slow AF with moderate irregularity. (d) AF recording stored on a larger amplitude scale. Amplitudes are in the units of the source files.}
+\label{fig:failures}
+\end{figure*}
+Most errors come from a few patients (Fig.~\ref{fig:patients}). The non-AF patients p062160 and p087675 account for 76 of the 97 false-positive epochs of LR (78.4\%), 80 of 109 of RF (73.4\%), 75 of 142 of the SVM (52.8\%), and 80 of 107 of GB (74.8\%). The simultaneous ECG shows that neither recording is AF (Fig.~\ref{fig:failures}a, b). P-wave repeatability was 0.99 in p087675 and 0.91 in p062160, both within the non-AF range. The rhythm of p087675 is regular (RR coefficient of variation 0.008), but the PPG consists of drift and steps with pulses barely above the noise. In p062160, 17\% of the beats are ectopic, more than in any other non-AF patient (at most 3\%), and the PPG has no recognizable pulse for long stretches. The false alarms are therefore mainly due to poor PPG recordings.
+
+The missed AF patients have good signals. Patient p026377, in whom LR and RF each missed 30 of 40 epochs, has slow AF at about 65~beats/min and the lowest spectral entropy of all AF patients (3.39~bits). In patient p081349 the SVM missed 32 of 40 epochs. This recording is stored on the larger amplitude scale, and its SD is far outside the values of most other AF patients. After removal of the six amplitude features the SVM missed only one of these epochs.
+
+\subsection{Effect of a Signal-Quality Gate}
+\label{sec:gate}
+The quality threshold accepted 89.9\% of all epochs (92.9\% of AF, 86.2\% of non-AF). It rejected all 80 epochs of p062160 and p087675, although it uses neither the ECG nor the labels. In the main partition the specificity of the baseline models rose from 0.778--0.848 to 0.886--0.966, and the sensitivity changed by less than 0.02 (Table~S5). Over all partitions the median specificity rose from 0.788--0.835 to 0.895--0.955. With thresholds of 0.80 and 0.90 for LR, RF, and the SVM, 91.9\% and 84.1\% of the epochs were accepted and the specificity was 0.882--0.962 and 0.893--0.969. These figures apply to 33 patients. The recordings of the other two should be reported as uninterpretable and not as non-AF.
+
+\subsection{Convolutional Network}
+\label{sec:cnn}
+With patients kept apart, the median AUC of the CNN was only 0.703 (range 0.632--0.750). In the main partition it was lower than that of spectral entropy alone by 0.198 [0.030, 0.383]. Ten of the 16 non-AF patients were called AF in almost all epochs, most of them with good signal quality, so the quality gate did not help.
+
+\subsection{Test in the Other Hospital}
+\label{sec:external}
+\begin{table*}[!t]
+\caption{Training on the Same Hospital, on the Other Hospital, or on Both (AUC of AF Against All Other Rhythms, 10-s Epochs)}
+\label{tab:joint}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}llccccccccc@{}}
+\toprule
+ & & \multicolumn{3}{c}{Tested on MIMIC (35 patients)} & \multicolumn{3}{c}{Tested on Fuwai (91 patients)} & \multicolumn{3}{c}{All 126 patients, trained on both} \\
+\cmidrule(lr){3-5}\cmidrule(lr){6-8}\cmidrule(l){9-11}
+Features & Model & Same & Other & Both [95\% CI] & Same & Other & Both [95\% CI] & AUC [95\% CI] & Sens. & Spec. \\
+\midrule
+PPG-20 & LR & 0.871 & 0.884 & 0.893 [0.789, 0.967] & 0.880 & 0.852 & 0.874 [0.848, 0.898] & 0.884 [0.855, 0.910] & 0.86 & 0.79 \\
+ & RF & 0.917 & 0.865 & 0.934 [0.880, 0.971] & 0.926 & 0.886 & 0.921 [0.900, 0.940] & 0.927 [0.906, 0.944] & 0.83 & 0.85 \\
+ & SVM & 0.910 & 0.789 & 0.929 [0.876, 0.965] & 0.926 & 0.892 & 0.922 [0.902, 0.938] & 0.925 [0.907, 0.941] & 0.83 & 0.86 \\
+ & GB & 0.915 & 0.870 & 0.928 [0.862, 0.970] & 0.930 & 0.886 & 0.924 [0.903, 0.941] & 0.929 [0.907, 0.946] & 0.87 & 0.83 \\
+\midrule
+PPG-9 & LR & 0.914 & 0.932 & 0.932 [0.873, 0.972] & 0.878 & 0.859 & 0.874 [0.847, 0.898] & 0.891 [0.867, 0.913] & 0.87 & 0.80 \\
+ & RF & 0.951 & 0.908 & 0.946 [0.898, 0.979] & 0.932 & 0.888 & 0.926 [0.907, 0.943] & 0.928 [0.910, 0.944] & 0.86 & 0.85 \\
+ & SVM & 0.947 & 0.932 & 0.940 [0.888, 0.977] & 0.933 & 0.896 & 0.924 [0.906, 0.941] & 0.925 [0.906, 0.941] & 0.87 & 0.84 \\
+ & GB & 0.941 & 0.924 & 0.935 [0.869, 0.977] & 0.932 & 0.881 & 0.926 [0.906, 0.942] & 0.926 [0.905, 0.942] & 0.89 & 0.82 \\
+\midrule
+Waveform & CNN & 0.707 & 0.886 & 0.920 [0.860, 0.965] & 0.975 & 0.777 & 0.974 [0.963, 0.983] & 0.962 [0.946, 0.974] & 0.90 & 0.90 \\
+\bottomrule
+\end{tabular}
+
+\vspace{3pt}
+\parbox{\textwidth}{\scriptsize Means over 10 five-fold partitions with patients kept apart, at most 120 epochs per patient, cut-off 0.5. The column ``Other'' is one model trained on all patients of the other hospital, for the CNN the average of three initializations. It is scored on the same subset of segments as the other columns, so its values differ slightly from Table~S9.}
+\end{table*}
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{fig5_external.pdf}
+\caption{Other rhythms in the Fuwai dataset. (a) Three segments of one patient with detected pulses. Patient and segments were chosen by rule as closest to the median coefficient of variation (CV) of the PP intervals. (b), (c) Share of the segments of each rhythm that are classified correctly as AF or non-AF at the cut-off of 0.5, with 95\% CI, after training (b) on MIMIC and (c) on other Fuwai patients. LR, RF, SVM, and GB use the PPG-9 features.}
+\label{fig:external}
+\end{figure*}
+The feature-based classifiers trained on the 35 MIMIC patients separated AF from sinus rhythm in the 91 Fuwai patients (Table~S9) with AUCs of 0.982--0.997. At the unchanged cut-off the sensitivity was 0.880--0.958 and the specificity in sinus rhythm 0.905--0.998.
+
+Premature beats were a different matter (Fig.~\ref{fig:external}b). Only 17--39\% of the segments with PACs and 25--42\% of those with PVCs were called non-AF, and the AUC of AF against both was 0.69--0.74. The intervals explain this. The median CV of the PP intervals was 0.22 in AF, 0.19 with PACs, 0.26 with PVCs, and 0.02 in sinus rhythm. Against all other rhythms together the AUC was 0.86--0.90, and the median AUC within single patients (51 patients) was 0.88--0.93. The same features trained on other Fuwai patients reached 0.88--0.93 and called 38--72\% of the segments with premature beats non-AF (Table~S6), so only part of the error comes from the training data.
+
+The CNN behaved differently. Trained on MIMIC it was the weakest model on Fuwai as well (AUC 0.79). Trained on other Fuwai patients it was the best one, with an AUC of 0.975 against all other rhythms and 0.936 against premature beats. The network trained on Fuwai also reached 0.886 [0.807, 0.946] on MIMIC, compared with 0.707 when it was trained on other MIMIC patients (Table~\ref{tab:joint}).
+
+Two experiments on Fuwai tested why the CNN fails on MIMIC. With 1,650--1,680 training segments it reached an AUC of 0.93 with 14 patients, 0.95 with 28, and 0.96 with 72 (Table~S8). The number of patients is therefore not the main reason. When every training patient had only one label, as in MIMIC, the AUC was 0.901 instead of 0.933, a difference of 0.032 [0.023, 0.042]. For the SVM the difference was 0.011 [0.005, 0.019]. This effect is far too small to explain the result on MIMIC. The main cause remains unknown.
+
+\subsection{Training on Both Hospitals}
+Table~\ref{tab:joint} compares the three ways of training. When the feature-based classifiers were trained on both hospitals, the AUC was 0.89--0.95 on MIMIC and 0.87--0.93 on Fuwai. This is close to training on the same hospital (differences of $-0.008$ to $+0.021$). Compared with training on the other hospital only, the AUC on Fuwai rose by 0.015--0.045, and all intervals exclude zero. On MIMIC the change was $+0.001$ to $+0.140$. Over all 126 patients the AUC was 0.88--0.93.
+
+The clearest benefit is in the cut-off. Trained on Fuwai only, the feature-based classifiers found only 19--85\% of the AF epochs of MIMIC. Trained on both hospitals, they found 84--90\%. Premature beats remained difficult for them, and 40--67\% of these segments were called non-AF.
+
+The CNN gained most. On MIMIC its AUC rose from 0.707 to 0.920, a difference of 0.213 [0.090, 0.354]. On Fuwai it was 0.974, and over all 126 patients 0.962 [0.946, 0.974], the highest value of these models, with a sensitivity of 0.90, a specificity of 0.90, a precision of 0.85, and an F1 score of 0.87. With this training it called 76\% of the segments with PACs and 88\% of those with PVCs non-AF.
+
+\subsection{Interval Sequences}
+\label{sec:sequence}
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{fig6_sequence.pdf}
+\caption{Order of the intervals. (a) VitalDB, 10-s windows: median CV and median sample entropy of the RR intervals of each patient and rhythm. (b) AUC on the PPG of Fuwai of gradient boosting with different features and training data, with 95\% CI. (c) AUC of gradient boosting for AF within VitalDB by window length, patients kept apart, with 95\% CI.}
+\label{fig:sequence}
+\end{figure*}
+Fig.~\ref{fig:sequence}a shows why the four interval features fail on premature beats. In VitalDB the CV of the RR intervals is about the same with patterned ectopy as in AF, but the sample entropy of the intervals is not, because the short and long intervals of ectopy follow a pattern.
+
+With the 26 sequence features the classifiers trained on the 35 MIMIC patients reached AUCs of 0.84--0.88 for AF against premature beats in Fuwai, compared with 0.71--0.72 with PPG-9 (Fig.~\ref{fig:sequence}b, Table~S19). For the SVM the difference was $+0.151$ [$+0.112$, $+0.190$]. The labels of MIMIC are only AF and sinus rhythm, so this gain comes from the features and not from the training data. Against all other rhythms the AUC rose from 0.87--0.90 to 0.92--0.93.
+
+Training on the RR intervals of VitalDB instead gave nearly the same result on the PPG of Fuwai (0.87 against premature beats and 0.93--0.94 against all other rhythms), and an AUC of 0.95--0.96 on MIMIC. On the epochs that pass the quality threshold it was 0.995--0.996. These models had never seen a PPG signal. Although these patients have labeled ectopy, the AUC against premature beats changed only by $-0.011$ to $+0.028$ compared with training on MIMIC. The balance at the cut-off changed more: RF called 75\% of the segments with premature beats non-AF, compared with 56\% after training on MIMIC, at a sensitivity of 0.84 instead of 0.92.
+
+In the joint training on 126 patients, the sequence features reached an AUC of 0.944--0.952 (Table~S16), more than PPG-20 and PPG-9 (0.884--0.929). For GB the gain over PPG-9 was $+0.025$ [$+0.015$, $+0.037$]. The CNN remained ahead by $+0.012$ [$-0.002$, $+0.026$], an interval that includes zero. The mean of both probabilities had an AUC of 0.971 [0.959, 0.981], $+0.009$ [$+0.003$, $+0.017$] above the CNN. This is the best result of the study, with a sensitivity of 0.92, a specificity of 0.91, a precision of 0.87, and an F1 score of 0.89. The gain comes from MIMIC (AUC 0.963 instead of 0.920). On Fuwai the CNN alone was as good. Adding the VitalDB windows to the training data changed little.
+
+Longer windows help (Fig.~\ref{fig:sequence}c, Table~S17). Within VitalDB the AUC of GB for AF against patterned ectopy was 0.982 in windows of 10~s and 0.995 in windows of 60~s with the sequence features, and 0.910 and 0.959 with four features. The most difficult rhythm was the wandering or multifocal atrial rhythm (0.89 at 10~s, 22 patients), which is irregular without a pattern, like AF.
+
+\subsection{Same Test Patients as Liu et al.}
+\label{sec:official}
+\begin{table}[!t]
+\caption{Results on the 45 Test Patients of Liu et al.}
+\label{tab:official}
+\centering
+\scriptsize
+\setlength{\tabcolsep}{2.2pt}
+\begin{tabular}{@{}L{2.2cm}ccccccc@{}}
+\toprule
+ & Training & \multicolumn{5}{c}{AF against all other rhythms} & Six \\
+\cmidrule(lr){3-7}
+Model & patients & Sens. & Spec. & Prec. & F1 & Acc. & rhythms \\
+\midrule
+Liu \emph{et al.} \cite{liu}, CNN & 137 & 0.944 & 0.934 & 0.891 & -- & -- & 0.850 \\
+\midrule
+This work, CNN with six outputs & 46 & 0.952 & 0.925 & 0.879 & 0.914 & 0.935 & 0.842 \\
+This work, CNN & 46 & 0.966 & 0.913 & 0.863 & 0.912 & 0.932 & -- \\
+This work, CNN, 35 MIMIC patients added & 46 + 35 & 0.969 & 0.912 & 0.863 & 0.913 & 0.933 & -- \\
+This work, GB, 26 sequence features & 46 & 0.962 & 0.843 & 0.777 & 0.860 & 0.886 & -- \\
+This work, Mean of CNN and GB & 46 & 0.976 & 0.901 & 0.849 & 0.908 & 0.928 & -- \\
+\bottomrule
+\end{tabular}
+
+\vspace{3pt}
+\parbox{\columnwidth}{\scriptsize 23,384 segments of 10~s, 8,499 with AF. First row: values published in \cite{liu}. Six rhythms: accuracy of the six-rhythm task.}
+\end{table}
+Table~\ref{tab:official} compares our models with the network of Liu \emph{et al.} \cite{liu} on the same test segments. Our CNN with six outputs had a sensitivity for AF of 0.952 [0.925, 0.970], a specificity of 0.925 [0.881, 0.958], and a precision of 0.879 [0.771, 0.941], and the published values lie within these intervals. Its accuracy for six rhythms was 0.842, compared with 0.850, although it was trained on 46 patients instead of 137. It recognized 57\% of the PVC and 46\% of the PAC segments as such (68.5\% and 55.5\% in \cite{liu}). The mean of the CNN and GB was not better than the CNN alone on these patients.
+
+\subsection{Memory and Run Time}
+\label{sec:mcu}
+\begin{table}[!t]
+\caption{Memory and Estimated Run Time per 30-s Epoch on a Cortex-M4 (STM32F405, 168~MHz, Emulated)}
+\label{tab:mcu}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+ & Flash & RAM & \multicolumn{2}{c}{Million cycles} & Time & Share of \\
+\cmidrule(lr){4-5}
+Model & (KB) & (KB) & Signal & Model & (ms) & 30 s (\%) \\
+\midrule
+LR & 52 & 77 & 139.9 & 0.00 & 833 & 2.8 \\
+RF & 273 & 77 & 139.9 & 0.04 & 833 & 2.8 \\
+GB & 99 & 77 & 139.9 & 0.01 & 833 & 2.8 \\
+SVM & 75 & 77 & 139.9 & 0.11 & 834 & 2.8 \\
+CNN & 302 & 76 & 3.5 & 44.81 & 288 & 1.0 \\
+\bottomrule
+\end{tabular}
+
+\vspace{3pt}
+\parbox{\columnwidth}{\scriptsize Signal: filter and 20 features, for the CNN filter and resampling. Cycles are estimated from the executed instructions (Section~\ref{sec:mcumethod}), mean of five epochs. No physical board was used.}
+\end{table}
+All five programs fit into the STM32F405 (Table~\ref{tab:mcu}). In the emulator they gave the same class as the Python code on all 35 epochs, and the C code compiled for a PC agreed with Python on 1,398--1,400 of the 1,400 epochs, depending on the model. The RF with 300 trees takes 220~KB more flash than LR. Its trees need only 0.2~ms, and the features 833~ms. Sample entropy alone, which compares every pair of samples, takes 89\% of all cycles (Table~S18). The whole chain keeps the processor busy for about 3\% of the time. The CNN is faster (288~ms) because it needs no handcrafted features. In Python the filter and the 20 features took 35~ms per epoch, RF 13~ms, and the CNN 0.9~ms (medians, one core).
+
+\section{Discussion}
+\subsection{Main Findings}
+Random splitting raised the result of every model on both datasets, but the size of the gain depends on the data. On MIMIC a large part of the gain of the feature-based classifiers came from two failed recordings, which were labeled correctly only when other epochs of the same patient were in the training data. The CNN fitted the training patients of MIMIC and hardly generalized to new ones, and the random split hid this completely. On Fuwai, where a patient has several rhythms and poor segments had been removed, all gains were at most 0.03.
+
+The test on a second hospital shows what the MIMIC dataset can support and what it cannot. Models trained on 35 patients recognized AF against sinus rhythm in new patients recorded with another monitor, without any tuning. However, the only classes in MIMIC are AF and sinus rhythm, and what the models learned is to detect an irregular pulse. PACs and PVCs make the PP intervals about as variable as AF does, and measures of variability such as the CV and RMSSD cannot tell them apart. In a validation study of a wrist device, all seven false-positive PPG results also came from the group with frequent premature beats \cite{doublecheck}. Training on patients with premature beats reduced these errors but did not remove them.
+
+Features of the order of the intervals went further, without any labeled premature beat in the training data. The irregularity of AF has no pattern, whereas a premature beat is short and is usually followed by a pause. That a model trained on ECG annotations from an operating room worked on fingertip PPG from another hospital shows that this information lies in the rhythm and not in the shape of the pulse. Annotated ECG recordings can therefore be used to train the rhythm part of a PPG detector. At 10~s the separation is still incomplete, because a segment then holds only 8 to 20 beats, often with a single premature one.
+
+PRV and HRV are not interchangeable in AF, and the main reason is simple. The changes of the pre-ejection period and of the travel time gave errors of about 20~ms, which is little compared with the irregularity of AF. The larger effect is that weak pulses after short intervals are not found. A PP interval in AF is then the sum of two RR intervals, the pulse rate is lower than the heart rate, and the variability is too high. A heart rate or an HRV measure taken from the PPG in AF should be read with this in mind.
+
+The CNN is a warning against conclusions from a single dataset. On MIMIC alone it looked unsuited to this task. With the same settings it was the best model within Fuwai and, after joint training, over all 126 patients, probably because it can use the order and shape of the beats. The sequence features, which keep part of the order, came close to it. The number of patients is not the main reason for the failure on MIMIC, because 14 Fuwai patients were enough for a useful network. We did not find the cause.
+
+Training on both hospitals gave models that worked in both with a single cut-off. It cost almost nothing compared with training on the same hospital. This suggests that the training data should include some patients of the hospital where the detector is used, or that at least the cut-off should be checked there.
+
+On MIMIC we found no reliable difference between LR, RF, the SVM, and GB, and with the baseline features none was clearly better than spectral entropy alone. The reason is visible in Fig.~S1. A steady rhythm concentrates the power of the pulse in narrow harmonics, and AF spreads it. But spectral entropy increases with any loss of periodicity, so it cannot distinguish AF from premature beats or from a missing pulse. The missing pulse can be handled by a quality index that only asks whether successive pulses resemble each other. Premature beats need the order of the intervals and cannot be handled in this way, because 90\% of their segments pass the quality threshold.
+
+The memory and run time are small enough for a microcontroller, but this is an estimate from an emulator. It does not cover the sensor, the radio, or the energy. The result also shows where the cost lies: in one feature, the sample entropy of the waveform, and not in the classifier.
+
+The files of MIMIC use at least two amplitude scales, and the SVM missed one AF patient for this reason. Features that do not depend on amplitude avoided this problem and also transferred better from Fuwai to MIMIC.
+
+\subsection{Comparison With Previous Studies}
+\label{sec:previous}
+\begin{table*}[!t]
+\caption{Published Results on the Same Datasets}
+\label{tab:previous}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}L{2.75cm}L{3.75cm}L{4.65cm}L{1.95cm}L{4.1cm}@{}}
+\toprule
+Study & Method & Evaluation on this dataset & Rejected epochs & Reported result \\
+\midrule
+\multicolumn{5}{@{}l}{\emph{MIMIC PERform AF, AF against non-AF}} \\
+This work, baseline & 20 features; LR, RF, SVM, GB; 30~s & 5-fold, patients kept apart & None & AUC 0.892--0.933; acc.\ 0.859--0.876 \\
+This work, quality gate & Same models & Same & 10.1\% & AUC 0.963--0.986; acc.\ 0.909--0.939 \\
+This work, CNN & CNN on the waveform; 30~s & 5-fold, patients kept apart & None & AUC 0.703; acc.\ 0.664 \\
+\midrule
+Davies \emph{et al.} \cite{davies} & Pre-trained transformer, fine-tuned; 10~s & Leave-one-subject-out & None reported & AUC 0.93 (0.96 without two low-quality subjects) \\
+Das \emph{et al.} \cite{bayes} & Bayesian deep network & External test; trained on another dataset & None / 22.4\% & AUC 0.911 / 0.931; sens.\ 0.786 / 0.821; spec.\ 0.889 / 0.966 \\
+Zhang and Yuan \cite{zhang} & Transformer autoencoder; 10~s & External test; trained on another dataset & Not stated & AUC 0.904--0.910; acc.\ 0.866--0.884 \\
+Yalcin and Latoschik \cite{yalcin} & Recurrent network on the ECG; 30~s & 19 training and 9 test subjects & Not stated & Acc.\ 0.951; sens.\ 0.967; prec.\ 0.949 \\
+Lee \emph{et al.} \cite{leecoop} & Wearable PPG/ECG system & Not stated in the abstract$^{a}$ & Not stated & Acc.\ 0.952; sens.\ 0.954; spec.\ 0.950 \\
+Choi \cite{choi} & Transformer; 30~s, 25-s overlap & 3-fold, subject level & About 20\% & Acc.\ 0.981; sens.\ 0.981; spec.\ 0.979 \\
+Pedrosa-Rodriguez \emph{et al.} \cite{pedrosa} & Stacked models on CNN features; 15~s & 70\%/30\% split, unit not stated & Windows with missing values & Acc.\ 0.977; AUC 0.997 \\
+Singh \emph{et al.} \cite{singh} & Bagged trees on 22 PPG and ECG features; 80~s & 80\%/20\% split of segments; subjects not mentioned & 44 of 525, missing samples & Acc.\ 0.979; sens.\ 0.981; spec.\ 0.977 \\
+Pachori \emph{et al.} \cite{pachori} & Variational mode decomposition & 10-fold, described as subject-independent & Not stated & Acc.\ 0.991 \\
+Hasan and Hao \cite{hasan} & Time--frequency indices; one 80-s segment per subject & 32 subjects; no held-out test described & 3 subjects & Acc.\ 1.00 \\
+\midrule
+\multicolumn{5}{@{}l}{\emph{Fuwai, public part (91 patients)}} \\
+This work & PPG-9; LR, RF, SVM, GB; 10~s & External test; trained on MIMIC & None & AF against all others: AUC 0.87--0.90 \\
+This work & Sequence-26; same models; 10~s & External test; trained on MIMIC & None & AF against all others: AUC 0.92--0.93 \\
+This work, CNN & CNN on the waveform; 10~s & 5-fold, patients kept apart & None & AF against all others: AUC 0.975 \\
+This work, CNN & CNN, six outputs; 10~s & 45 test patients of \cite{liu}; trained on 46 others & None & AF: sens.\ 0.952, spec.\ 0.925. Six rhythms: acc.\ 0.842 \\
+Liu \emph{et al.} \cite{liu} & CNN; 10~s & 45 test patients; trained on 137 others & 19.4\% & AF: sens.\ 0.944, spec.\ 0.934. Six rhythms: acc.\ 0.850 \\
+Vargova \emph{et al.} \cite{vargova} & RF on 12 features; 10~s & Split by patient (63/14/14) & Not stated & Three classes: acc.\ 0.88 \\
+Gelen \emph{et al.} \cite{gelen} & Pattern features; kNN, SVM; 10~s & 10-fold, unit not stated & Not stated & Six rhythms: acc.\ 0.913 \\
+Wu \emph{et al.} \cite{wu} & Residual and recurrent network; 10~s & Segments shuffled, 60\%/20\%/20\% & Not stated & Six rhythms: acc.\ 0.924 \\
+Li \emph{et al.} \cite{libio} & Convolutional and recurrent network; 10~s & 60\%/20\%/20\% of the segments; patients not mentioned & None & Six rhythms: acc.\ 0.887; sens.\ for AF 0.972 \\
+Botvidsson \emph{et al.} \cite{botvidsson} & CNN; 10~s & 10-fold and independent test, unit not stated$^{a}$ & Not stated & Three classes: balanced acc.\ 0.895 and 0.828 \\
+\midrule
+\multicolumn{5}{@{}l}{\emph{VitalDB arrhythmia database (rhythm labels from the ECG)}} \\
+This work & Sequence-26, GB; RR intervals; 10~s & 5-fold, patients kept apart & Noise, poor beats & AF against all others: AUC 0.987; sens.\ 0.93, spec.\ 0.97 \\
+Oh \emph{et al.} \cite{cardiologent} & Several cooperating models; PPG, 12 beats & Split by patient, 65 test patients & Not stated & Seven classes: F1 for AF 0.75, macro F1 0.425 \\
+Lee \emph{et al.} \cite{carmen} & Pre-trained network; PPG, 10~s & 5-fold, patients kept apart, 413 patients & Invalid signals & Four classes: macro AUC 0.917 \\
+\bottomrule
+\end{tabular}
+
+\vspace{3pt}
+\parbox{\textwidth}{\scriptsize The input is the PPG unless stated otherwise. Our cross-validation results are medians (MIMIC) or means (Fuwai) over the partitions. The other results are those reported by the cited authors. They are not ranked because the protocols differ. $^{a}$We had access to the abstract only.}
+\end{table*}
+Table~\ref{tab:previous} lists published results on the same recordings. MIMIC and Fuwai have been used in many studies, but with very different protocols. On MIMIC our baseline is close to other results obtained with patients kept apart or with this dataset as an external test set (AUC 0.90--0.93 \cite{davies,bayes,zhang}). Higher values were reported with a split whose unit is not stated \cite{pedrosa}, with folds described as subject-independent \cite{pachori}, and with subject-level folds after about 20\% of the windows had been rejected \cite{choi}.
+
+In our data, shuffling the epochs was enough to reach accuracies of 96--99\%. A recent preprint \cite{singh} reports 97.9\% for an 80\%/20\% split of segments and does not mention keeping subjects apart. It does not name its dataset, but when we applied its segmentation to the files used here we obtained the same counts (525 segments, 44 removed for missing samples, 263 AF and 218 non-AF kept).
+
+The studies on Fuwai show the same pattern. For six rhythms, Liu \emph{et al.} reported an accuracy of 85.0\% with patients kept apart \cite{liu}, and Wu \emph{et al.} 92.4\% after the segments of the 91 patients had been shuffled \cite{wu}. With another split of the segments Li \emph{et al.} reached 88.7\% \cite{libio}. Wu \emph{et al.} note themselves that this limits the comparison. On the test patients that Liu \emph{et al.} used, our network came close to theirs with a third of the training patients (Table~\ref{tab:official}). Results can only be compared when the unit of splitting and the rejected fraction are both given.
+
+\subsection{Limitations}
+With the PPG of 126 patients from two hospitals the data are still limited. Only the 35 patients of MIMIC have raw signals and an ECG. There, one patient changes the specificity of a fold by 25--33 percentage points, and confidence intervals from cross-validation are wide at this size \cite{varoq}. Both datasets come from bedside monitors with a fingertip sensor, so the results do not apply to wrist devices worn in daily life. MIMIC has no information on age, sex, skin tone, or diagnosis. The Fuwai segments had been filtered, scaled, and cleaned before publication, so its results may be better than on raw signals. Its ECG is not public, and we could not check the labels. All its patients were treated for an arrhythmia. Atrial flutter is not labeled in either dataset. The comparison of the hospitals uses epochs of 10~s, which is shorter than the 30~s of the clinical definition of AF.
+
+The amplitude-independent features, the ECG comparison, the quality gate, GB, and the CNN were added after the baseline results were known, and the analysis of the gain on accepted epochs after the two failed recordings had been found. The gate uses a published threshold, but its benefit was measured on the same patients. Only one CNN architecture was tested. The sequence features and the published split were also used after other results on Fuwai were known. VitalDB contributed beat annotations but no PPG, its label of AF includes flutter, its patients were under anesthesia, and its ectopy label covers patterned ectopy only, which is easier to separate from AF than single premature beats. The delay between ECG and PPG in MIMIC includes unknown delays of the monitor, so we interpret only its variation. The run times come from an emulator and a cycle count and not from a board. Our own ECG check is not a clinical reading. AF makes up 54\% of the MIMIC epochs, far more than in a screening population. At a prevalence of 2\%, LR in the main partition would have a positive predictive value of only 11\% without and 36\% with the quality gate.
+
+\subsection{Future Work}
+The next step is to add the PPG of the VitalDB patients, which is public and was recorded together with the annotated ECG. The errors on premature beats can then be traced beat by beat, and a third hospital can be used for testing. Wrist PPG with ECG is available from 39 patients with suspected AF \cite{bacevicius}. The firmware should be run on a board to measure time and energy, with a faster algorithm for the sample entropy or without it.
+
+\section{Conclusion}
+We evaluated PPG-based AF detection in 126 patients from two hospitals. Random splitting of epochs raised the AUC on the MIMIC PERform AF dataset by 0.066--0.104 for four feature-based classifiers and by 0.295 for a CNN. Two recordings without a usable pulse caused most of the false positives, and a published quality threshold found both. In 91 patients of another hospital, the classifiers trained on this dataset separated AF from sinus rhythm (AUC 0.982--0.997), but called most segments with premature beats AF. Features of the order of the pulse intervals raised the AUC against premature beats from 0.71--0.72 to 0.84--0.88, and ECG annotations were enough to train them. In AF about one heartbeat in 13 had no detectable pulse, so pulse rate variability overstates heart rate variability. Training on both hospitals gave the best results, with an AUC of 0.962 for the CNN and 0.971 for its combination with the sequence features, and on published test patients our CNN came close to the original network. The complete chain fits into a common microcontroller. Studies should state the unit of splitting and the rejected fraction, give uncertainty over patients, and report other irregular rhythms separately.
+
+\section*{Data and Code Availability}
+The MIMIC PERform AF dataset is available from Zenodo \cite{zenodo} under the Open Data Commons Open Database License. The public part of the Fuwai dataset is available from its authors at \url{https://github.com/zdzdliu/PPGArrhythmiaDetection}. It has no stated license, so we do not redistribute it. The VitalDB arrhythmia database is available from PhysioNet \cite{vitalarr}. The analysis code and the result tables are available at \url{https://github.com/Thaihoadao/Patient-Grouped-Classification-of-Atrial-Fibrillation}.
+
+\section*{Ethics Statement}
+This study used only public recordings without personal data. The collection of MIMIC-III was approved by the institutional review boards of the Beth Israel Deaconess Medical Center and the Massachusetts Institute of Technology, which waived individual consent \cite{mimic}. The study of Liu \emph{et al.} was approved by the Ethics Committee of Fuwai Hospital, and its patients gave consent \cite{liu}. The VitalDB dataset consists of de-identified case files \cite{vitaldb}.
+
+\bibliographystyle{IEEEtran}
+\bibliography{refs}
+
+\end{document}

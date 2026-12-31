@@ -14,8 +14,25 @@ confidence intervals resample patients.
 
 [Preprint (PDF)](paper/Patient-Grouped_AF_PPG_ECG_MIMIC_PERform_preprint.pdf) and
 [supplement (PDF)](paper/supplement.pdf) by
-Hoang Anh Nguyen and Xuan Bach Dinh, version of 31 December 2026. **Not peer
+Hoang Anh Nguyen and Xuan Bach Dinh, version of 1 January 2027. **Not peer
 reviewed.** Copyright stays with the authors.
+
+## What is where
+
+| Folder or file | Content |
+|---|---|
+| [`paper/`](paper/) | Preprint and supplement as PDF |
+| [`paper_ieee/`](paper_ieee/) | LaTeX source (IEEEtran), references, figures as vector PDF, Fig. 1 as draw.io file |
+| [`PPG_AF_IEEE_Overleaf.zip`](PPG_AF_IEEE_Overleaf.zip) | The same source, ready to upload to Overleaf |
+| [`figures/`](figures/) | All figures of the paper and the supplement as PNG |
+| [`MIMIC-III/pipeline/`](MIMIC-III/pipeline/) | Source code; all settings are in `config.py` |
+| [`MIMIC-III/main.py`](MIMIC-III/main.py), [`predict.py`](MIMIC-III/predict.py) | Run the analyses; apply a stored model |
+| [`MIMIC-III/analysis_results/`](MIMIC-III/analysis_results/) | Result tables (CSV) |
+| [`MIMIC-III/models/`](MIMIC-III/models/) | Trained models |
+| [`MIMIC-III/embedded/`](MIMIC-III/embedded/) | C version for a Cortex-M4 |
+| [`BAO_CAO_TOAN_DIEN_DU_AN_PPG`](BAO_CAO_TOAN_DIEN_DU_AN_PPG.md) ([PDF](BAO_CAO_TOAN_DIEN_DU_AN_PPG.pdf), [HTML](BAO_CAO_TOAN_DIEN_DU_AN_PPG.html)) | Project report in Vietnamese |
+| [`MO_TA_CHI_TIET_HE_THONG_VA_SO_SANH.md`](MO_TA_CHI_TIET_HE_THONG_VA_SO_SANH.md) | System description and comparison with published studies, in Vietnamese |
+| [`KET_QUA_PHAN_LOAI.md`](KET_QUA_PHAN_LOAI.md) | All classification results, in Vietnamese |
 
 ## Data
 
@@ -75,7 +92,7 @@ Single stages, for example `python main.py --stages patient_statistics,paper_fig
 | `official_split` | `external_official_split.csv`, `official_split_metrics.csv` | test patients of Liu et al.: Table V; needs PyTorch |
 | `full_metrics` | `full_metrics.csv`, `fold_composition.csv`, `paired_sequence_differences.csv` | Tables S10, S13, S15, S20; Fig. 2 |
 | `embedded` | `embedded_*.csv` | C version on an emulated Cortex-M4: Tables VI, S18 |
-| `paper_figures` | `paper_figures/*.png` | Figs. 2-6, S1-S8; Fig. S7 shows the preprocessing and the Hilbert features on the PPG |
+| `paper_figures` | `../figures/*.png` | Figs. 2-6, S1-S8; Fig. S7 shows the preprocessing and the Hilbert features on the PPG |
 | `export_models` | `../models/` | models trained on all patients; needs PyTorch |
 | `statistics`, `visualization`, `benchmark` | older epoch-level tests, plots, timing | background only |
 
@@ -93,7 +110,7 @@ python predict.py recording.csv --model ppg9_svm      # CSV with a PPG column, 1
 This prints the AF probability and the pulse quality of every 30-s epoch and calls
 it AF, non-AF or uninterpretable. See `MIMIC-III/models/README.md` before using it.
 
-Fig. 1 of the paper is a draw.io drawing: `paper/fig1_methods.drawio`.
+Fig. 1 of the paper is a draw.io drawing: `paper_ieee/figures/fig1_methods.drawio`.
 
 ## Microcontroller version
 

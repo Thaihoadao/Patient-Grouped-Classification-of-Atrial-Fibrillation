@@ -1,0 +1,725 @@
+% Supplement to main.tex. Compile with pdfLaTeX.
+\documentclass[conference,a4paper,onecolumn]{IEEEtran}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{microtype}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\graphicspath{{figures/}}
+\renewcommand{\thetable}{S\arabic{table}}
+\renewcommand{\thefigure}{S\arabic{figure}}
+
+\begin{document}
+
+\title{Supplement to ``Data Splitting, Signal Quality, and Premature Beats in PPG-Based Detection of Atrial Fibrillation: A Patient-Grouped Evaluation on Three Public Datasets''}
+\author{\IEEEauthorblockN{Hoang Anh Nguyen and Xuan Bach Dinh}
+\IEEEauthorblockA{School of Electrical and Electronic Engineering, Hanoi University of Science and Technology, Ha Noi, Vietnam}}
+\maketitle
+
+\begin{table}[!h]
+\caption{Settings of the Models}
+\label{tab:models}
+\centering
+\footnotesize
+\begin{tabular}{@{}lL{2.7cm}L{7.6cm}L{5.4cm}@{}}
+\toprule
+Model & Input & Fixed settings & Values tried in nested cross-validation \\
+\midrule
+LR & Standardized features & L2 penalty, $C=1$ & $C$: 0.001, 0.01, 0.1, 1, 10 \\
+RF & Features & 300 trees, $\sqrt{p}$ features per split, at least 2 epochs per leaf & Features per split: $\sqrt{p}$, $p/2$; epochs per leaf: 2, 10, 40 \\
+SVM & Standardized features & Radial basis function kernel, $C=1$, $\gamma=1/p$ & $C$: 0.1, 1, 10; $\gamma$: 0.01, 0.1, $1/p$ \\
+GB & Features & 100 trees, learning rate 0.1, at most 31 leaves, at least 20 epochs per leaf & Learning rate: 0.03, 0.1; leaves: 4, 8, 31 \\
+CNN & PPG waveform, 750 samples & 16, 32, 64, 64, 64 channels, kernel length 7, dropout 0.5; AdamW, 20 passes, batch size 64, learning rate 0.001 with cosine decay, weight decay 0.01, noise SD 0.05 & Not tuned \\
+\bottomrule
+\end{tabular}
+
+\vspace{3pt}
+\parbox{\textwidth}{\scriptsize $p$: number of features. $C$: inverse strength of the regularization. $\gamma$: kernel parameter. All models use class weights, and the feature-based models use median imputation.}
+\end{table}
+
+
+\begin{table}[!h]
+\caption{Baseline Features of the Two Classes, Compared by Patient}
+\label{tab:stats}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4.2pt}
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+Feature & Non-AF ($n=16$) & AF ($n=19$) & Epoch $p$ & Patient $p$ & Patient $q$ & Patient AUC [95\% CI] \\
+\midrule
+Spectral entropy (bits) & 2.589 [2.424, 3.022] & 4.339 [4.056, 4.549] & $1.5\times10^{-169}$ & $6.0\times10^{-7}$ & $1.2\times10^{-5}$ & 0.94 [0.84, 1.00] \\
+PP interval, SD (s) & 0.047 [0.020, 0.121] & 0.131 [0.122, 0.176] & $1.1\times10^{-63}$ & 0.003 & 0.026 & 0.79 [0.60, 0.95] \\
+\midrule
+Inst. frequency, SD (Hz) & 0.612 [0.509, 0.907] & 1.061 [0.804, 1.229] & $3.0\times10^{-42}$ & 0.008 & 0.054 & 0.76 [0.58, 0.92] \\
+Sample entropy & 0.159 [0.120, 0.204] & 0.211 [0.186, 0.239] & $5.3\times10^{-37}$ & 0.018 & 0.091 & 0.73 [0.55, 0.89] \\
+Inst. frequency, mean (Hz) & 1.432 [1.102, 1.548] & 1.498 [1.313, 1.666] & $1.4\times10^{-17}$ & 0.117 & 0.466 & 0.66 [0.46, 0.83] \\
+PP interval, mean (s) & 0.689 [0.611, 0.821] & 0.644 [0.552, 0.732] & $2.9\times10^{-12}$ & 0.217 & 0.612 & 0.38 [0.19, 0.57] \\
+Peak count & 44.0 [35.8, 48.8] & 46.5 [40.5, 54.0] & $3.3\times10^{-12}$ & 0.226 & 0.612 & 0.62 [0.43, 0.81] \\
+Peak frequency (Hz) & 1.404 [1.068, 1.587] & 1.465 [1.251, 1.648] & $3.2\times10^{-5}$ & 0.317 & 0.612 & 0.60 [0.40, 0.79] \\
+RMS (= SD) & 0.151 [0.136, 0.205] & 0.144 [0.080, 0.206] & $4.0\times10^{-8}$ & 0.333 & 0.612 & 0.40 [0.22, 0.60] \\
+SD & 0.151 [0.136, 0.205] & 0.144 [0.080, 0.206] & $4.0\times10^{-8}$ & 0.333 & 0.612 & 0.40 [0.22, 0.60] \\
+Mean cosine of phase & $-$0.139 [$-$0.206, $-$0.104] & $-$0.118 [$-$0.159, $-$0.086] & $2.2\times10^{-9}$ & 0.350 & 0.612 & 0.60 [0.39, 0.79] \\
+Envelope, mean & 0.202 [0.175, 0.267] & 0.186 [0.100, 0.261] & $9.1\times10^{-9}$ & 0.367 & 0.612 & 0.41 [0.22, 0.61] \\
+Total power & 0.023 [0.018, 0.046] & 0.021 [0.006, 0.041] & $5.5\times10^{-8}$ & 0.403 & 0.620 & 0.41 [0.23, 0.61] \\
+Envelope, SD & 0.085 [0.070, 0.112] & 0.081 [0.053, 0.125] & $2.4\times10^{-4}$ & 0.481 & 0.688 & 0.43 [0.24, 0.62] \\
+Mean & 0 & 0 & 0.647 & 0.721 & 0.945 & 0.46 [0.26, 0.67] \\
+AR coefficient 3 & $-$0.632 [$-$0.660, $-$0.582] & $-$0.643 [$-$0.656, $-$0.617] & 0.454 & 0.756 & 0.945 & 0.47 [0.26, 0.67] \\
+AR coefficient 4 & 0.441 [0.413, 0.451] & 0.441 [0.424, 0.454] & 0.044 & 0.857 & 0.987 & 0.52 [0.32, 0.71] \\
+AR coefficient 1 & 2.268 [2.170, 2.324] & 2.256 [2.223, 2.286] & 0.921 & 0.961 & 0.987 & 0.49 [0.29, 0.70] \\
+Mean sine of phase & 0.155 [0.118, 0.176] & 0.150 [0.132, 0.171] & 0.903 & 0.961 & 0.987 & 0.51 [0.31, 0.71] \\
+AR coefficient 2 & $-$1.083 [$-$1.215, $-$0.916] & $-$1.063 [$-$1.119, $-$0.992] & 0.924 & 0.987 & 0.987 & 0.50 [0.29, 0.71] \\
+\bottomrule
+\end{tabular}
+
+\vspace{3pt}
+\parbox{\textwidth}{\scriptsize Median [interquartile range] of the 40-epoch medians of the patients. Epoch $p$: Mann--Whitney $U$ test over 1,400 epochs, uncorrected. Patient $p$: the same test on the patient medians. $q$: patient $p$ adjusted by the Benjamini--Hochberg procedure. An AUC above 0.5 means higher values in AF.}
+\end{table}
+
+\begin{table}[!h]
+\caption{AUC Under Other Validation Protocols}
+\label{tab:protocol}
+\centering
+\footnotesize
+\begin{tabular}{@{}llccccc@{}}
+\toprule
+ & & 5-fold, & Leave-one-patient-out & Nested, fold & Nested, & Epochs \\
+Features & Model & main partition & [95\% CI] & mean $\pm$ SD & sens.\,/\,spec. & shuffled \\
+\midrule
+PPG-20 (baseline) & LR & 0.920 & 0.905 [0.776, 0.988] & 0.927 $\pm$ 0.107 & 0.89\,/\,0.85 & 0.990 \\
+ & RF & 0.924 & 0.891 [0.771, 0.978] & 0.942 $\pm$ 0.047 & 0.95\,/\,0.78 & 0.998 \\
+ & SVM & 0.950 & 0.937 [0.867, 0.984] & 0.935 $\pm$ 0.088 & 0.96\,/\,0.75 & 0.997 \\
+ & GB & 0.946 & 0.905 [0.784, 0.985] & 0.953 $\pm$ 0.033 & 0.97\,/\,0.81 & 0.998 \\
+\midrule
+PPG-9 (exploratory) & LR & 0.965 & 0.965 [0.917, 0.994] & 0.971 $\pm$ 0.027 & 0.93\,/\,0.87 & -- \\
+ & RF & 0.978 & 0.968 [0.926, 0.993] & 0.976 $\pm$ 0.020 & 0.95\,/\,0.84 & -- \\
+ & SVM & 0.984 & 0.979 [0.953, 0.995] & 0.966 $\pm$ 0.037 & 0.92\,/\,0.85 & -- \\
+ & GB & 0.983 & 0.975 [0.939, 0.995] & 0.983 $\pm$ 0.013 & 0.96\,/\,0.85 & -- \\
+\midrule
+PPG waveform & CNN & 0.732 & -- & -- & -- & 0.999 \\
+\bottomrule
+\end{tabular}
+
+\vspace{3pt}
+\parbox{\textwidth}{\scriptsize Pooled AUC, except in the nested columns, where each fold has its own tuned model and cut-off. Epochs shuffled: mean of 10 random splits (3 for the CNN) in which patients are shared between training and test data. This is not a valid estimate.}
+\end{table}
+
+\begin{table}[!h]
+\caption{Gain From Random Splitting}
+\label{tab:gainall}
+\centering
+\footnotesize
+\begin{tabular}{@{}llcccccc@{}}
+\toprule
+ & & \multicolumn{3}{c}{AUC} & \multicolumn{3}{c}{Accuracy} \\
+\cmidrule(lr){3-5}\cmidrule(l){6-8}
+Epochs & Model & Apart & Shuffled & Gain [95\% CI] & Apart & Shuffled & Gain [95\% CI] \\
+\midrule
+All & LR & 0.907 & 0.990 & $+0.083$ [$+0.009$, $+0.205$] & 0.877 & 0.956 & $+0.079$ [$+0.026$, $+0.145$] \\
+ & RF & 0.893 & 0.998 & $+0.104$ [$+0.025$, $+0.217$] & 0.858 & 0.974 & $+0.116$ [$+0.044$, $+0.205$] \\
+ & SVM & 0.932 & 0.997 & $+0.066$ [$+0.019$, $+0.133$] & 0.854 & 0.981 & $+0.127$ [$+0.056$, $+0.213$] \\
+ & GB & 0.916 & 0.998 & $+0.082$ [$+0.011$, $+0.185$] & 0.876 & 0.980 & $+0.104$ [$+0.033$, $+0.188$] \\
+ & CNN & 0.705 & 0.999 & $+0.295$ [$+0.156$, $+0.448$] & 0.661 & 0.991 & $+0.330$ [$+0.230$, $+0.427$] \\
+\midrule
+Accepted & LR & 0.985 & 0.997 & $+0.012$ [$+0.002$, $+0.028$] & 0.939 & 0.974 & $+0.035$ [$+0.013$, $+0.062$] \\
+ & RF & 0.962 & 0.999 & $+0.037$ [$+0.008$, $+0.076$] & 0.915 & 0.983 & $+0.068$ [$+0.023$, $+0.125$] \\
+ & SVM & 0.971 & 0.999 & $+0.028$ [$+0.007$, $+0.060$] & 0.904 & 0.986 & $+0.082$ [$+0.031$, $+0.139$] \\
+ & GB & 0.984 & 0.998 & $+0.015$ [$+0.003$, $+0.032$] & 0.935 & 0.987 & $+0.052$ [$+0.016$, $+0.095$] \\
+ & CNN & 0.714 & 1.000 & $+0.285$ [$+0.133$, $+0.453$] & 0.698 & 0.999 & $+0.301$ [$+0.186$, $+0.404$] \\
+\midrule
+Without the two & LR & 0.978 & 0.993 & $+0.015$ [$+0.004$, $+0.030$] & 0.928 & 0.966 & $+0.038$ [$+0.016$, $+0.065$] \\
+failed recordings & RF & 0.958 & 0.998 & $+0.040$ [$+0.010$, $+0.080$] & 0.910 & 0.976 & $+0.066$ [$+0.022$, $+0.121$] \\
+ & SVM & 0.967 & 0.997 & $+0.030$ [$+0.009$, $+0.061$] & 0.901 & 0.981 & $+0.080$ [$+0.031$, $+0.134$] \\
+ & GB & 0.981 & 0.998 & $+0.017$ [$+0.005$, $+0.035$] & 0.929 & 0.981 & $+0.052$ [$+0.016$, $+0.095$] \\
+ & CNN & 0.703 & 1.000 & $+0.297$ [$+0.144$, $+0.466$] & 0.699 & 0.994 & $+0.295$ [$+0.184$, $+0.397$] \\
+\bottomrule
+\end{tabular}
+
+\vspace{3pt}
+\parbox{\textwidth}{\scriptsize Means over 50 patient-grouped and 10 shuffled partitions (CNN: 10 and 3), with a paired bootstrap over patients. Accepted: pulse-quality index of at least 0.86. The two failed recordings are those of patients p062160 and p087675.}
+\end{table}
+
+\begin{table}[!h]
+\caption{Results on All Epochs and on Epochs Accepted by the Quality Gate (All $\rightarrow$ Accepted), Main Partition}
+\label{tab:gateall}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}llccc@{}}
+\toprule
+Features & Model & AUC & Sensitivity & Specificity \\
+\midrule
+Entropy & Cut-off & 0.930 $\rightarrow$ 0.991 & 0.955 $\rightarrow$ 0.952 & 0.814 $\rightarrow$ 0.938 \\
+\midrule
+PPG-20 & LR & 0.920 $\rightarrow$ 0.991 & 0.929 $\rightarrow$ 0.942 & 0.848 $\rightarrow$ 0.966 \\
+ & RF & 0.924 $\rightarrow$ 0.980 & 0.936 $\rightarrow$ 0.935 & 0.830 $\rightarrow$ 0.957 \\
+ & SVM & 0.950 $\rightarrow$ 0.978 & 0.925 $\rightarrow$ 0.925 & 0.778 $\rightarrow$ 0.886 \\
+ & GB & 0.946 $\rightarrow$ 0.986 & 0.946 $\rightarrow$ 0.946 & 0.833 $\rightarrow$ 0.957 \\
+\midrule
+PPG-9 & LR & 0.965 $\rightarrow$ 0.996 & 0.942 $\rightarrow$ 0.958 & 0.864 $\rightarrow$ 0.975 \\
+ & RF & 0.978 $\rightarrow$ 0.994 & 0.962 $\rightarrow$ 0.975 & 0.841 $\rightarrow$ 0.962 \\
+ & SVM & 0.984 $\rightarrow$ 0.995 & 0.971 $\rightarrow$ 0.977 & 0.881 $\rightarrow$ 0.966 \\
+ & GB & 0.983 $\rightarrow$ 0.995 & 0.970 $\rightarrow$ 0.982 & 0.856 $\rightarrow$ 0.969 \\
+\midrule
+Waveform & CNN & 0.732 $\rightarrow$ 0.736 & 0.925 $\rightarrow$ 0.938 & 0.373 $\rightarrow$ 0.418 \\
+\bottomrule
+\end{tabular}
+
+\vspace{3pt}
+\parbox{\textwidth}{\scriptsize All: 1,400 epochs, 35 patients. Accepted: 1,258 epochs, 33 patients.}
+\end{table}
+
+\begin{table}[!h]
+\caption{Share of the Fuwai Segments Classified Correctly as AF or Non-AF, by Rhythm}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}lllcccccc@{}}
+\toprule
+Trained on & Features & Model & AF & Sinus rhythm & PAC & PVC & SVT & VT \\
+\midrule
+MIMIC & PPG-20 & LR & 0.91 [0.88, 0.94] & 0.99 [0.98, 0.99] & 0.27 [0.23, 0.31] & 0.37 [0.29, 0.50] & 0.73 [0.60, 0.86] & 0.52 [0.39, 0.62] \\
+ &  & RF & 0.95 [0.92, 0.97] & 0.99 [0.98, 0.99] & 0.18 [0.15, 0.21] & 0.28 [0.22, 0.36] & 0.76 [0.64, 0.87] & 0.52 [0.40, 0.64] \\
+ &  & SVM & 0.95 [0.93, 0.97] & 0.90 [0.87, 0.93] & 0.18 [0.15, 0.21] & 0.26 [0.22, 0.29] & 0.75 [0.63, 0.85] & 0.53 [0.40, 0.65] \\
+ &  & GB & 0.96 [0.93, 0.98] & 0.98 [0.97, 0.99] & 0.20 [0.17, 0.23] & 0.28 [0.24, 0.32] & 0.74 [0.61, 0.86] & 0.49 [0.37, 0.61] \\
+ & PPG-9 & LR & 0.88 [0.84, 0.91] & 1.00 [1.00, 1.00] & 0.39 [0.35, 0.45] & 0.42 [0.35, 0.51] & 0.76 [0.64, 0.88] & 0.56 [0.43, 0.67] \\
+ &  & RF & 0.96 [0.93, 0.98] & 0.99 [0.99, 1.00] & 0.18 [0.16, 0.22] & 0.28 [0.21, 0.38] & 0.76 [0.63, 0.87] & 0.53 [0.39, 0.64] \\
+ &  & SVM & 0.95 [0.92, 0.98] & 0.99 [0.99, 1.00] & 0.17 [0.14, 0.20] & 0.25 [0.19, 0.34] & 0.77 [0.65, 0.88] & 0.54 [0.41, 0.66] \\
+ &  & GB & 0.96 [0.93, 0.98] & 0.99 [0.99, 0.99] & 0.19 [0.16, 0.23] & 0.28 [0.21, 0.38] & 0.74 [0.61, 0.86] & 0.50 [0.37, 0.61] \\
+ & Waveform & CNN & 0.94 [0.90, 0.97] & 0.73 [0.66, 0.79] & 0.36 [0.27, 0.45] & 0.33 [0.23, 0.44] & 0.41 [0.26, 0.59] & 0.27 [0.17, 0.38] \\
+\midrule
+Fuwai & PPG-20 & LR & 0.85 [0.81, 0.89] & 0.99 [0.98, 0.99] & 0.40 [0.32, 0.46] & 0.50 [0.41, 0.58] & 0.86 [0.79, 0.91] & 0.61 [0.47, 0.75] \\
+ &  & RF & 0.78 [0.72, 0.83] & 1.00 [1.00, 1.00] & 0.59 [0.51, 0.66] & 0.68 [0.63, 0.73] & 0.94 [0.90, 0.97] & 0.90 [0.86, 0.93] \\
+ &  & SVM & 0.79 [0.74, 0.84] & 1.00 [0.99, 1.00] & 0.56 [0.50, 0.62] & 0.70 [0.66, 0.74] & 0.93 [0.89, 0.96] & 0.89 [0.85, 0.93] \\
+ &  & GB & 0.85 [0.81, 0.89] & 1.00 [0.99, 1.00] & 0.48 [0.42, 0.55] & 0.59 [0.53, 0.65] & 0.92 [0.87, 0.95] & 0.86 [0.81, 0.90] \\
+ & PPG-9 & LR & 0.87 [0.83, 0.90] & 1.00 [0.99, 1.00] & 0.38 [0.32, 0.44] & 0.52 [0.46, 0.58] & 0.83 [0.73, 0.90] & 0.60 [0.44, 0.73] \\
+ &  & RF & 0.81 [0.76, 0.85] & 1.00 [1.00, 1.00] & 0.58 [0.51, 0.66] & 0.72 [0.65, 0.78] & 0.93 [0.89, 0.96] & 0.89 [0.84, 0.92] \\
+ &  & SVM & 0.82 [0.77, 0.86] & 1.00 [1.00, 1.00] & 0.58 [0.50, 0.65] & 0.71 [0.64, 0.77] & 0.93 [0.88, 0.96] & 0.85 [0.79, 0.91] \\
+ &  & GB & 0.87 [0.82, 0.90] & 1.00 [1.00, 1.00] & 0.48 [0.41, 0.55] & 0.63 [0.57, 0.69] & 0.91 [0.86, 0.95] & 0.83 [0.77, 0.88] \\
+ & Waveform & CNN & 0.91 [0.88, 0.94] & 1.00 [0.99, 1.00] & 0.75 [0.67, 0.82] & 0.87 [0.83, 0.91] & 0.94 [0.90, 0.97] & 0.93 [0.90, 0.96] \\
+\bottomrule
+\end{tabular}
+
+\vspace{3pt}
+\parbox{\textwidth}{\scriptsize Cut-off 0.5, 95\% CI from a bootstrap over patients. MIMIC: models trained on all 35 MIMIC patients, scored on all 46,827 segments. Fuwai: mean over 10 five-fold partitions with patients kept apart, at most 120 segments per patient.}
+\end{table}
+
+\begin{table}[!h]
+\caption{Gain From Random Splitting on 10-s Epochs of Both Datasets (AUC)}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}lllcccccc@{}}
+\toprule
+ & & & \multicolumn{3}{c}{All epochs} & \multicolumn{3}{c}{Accepted epochs} \\
+\cmidrule(lr){4-6}\cmidrule(l){7-9}
+Dataset & Features & Model & Apart & Shuffled & Gain [95\% CI] & Apart & Shuffled & Gain [95\% CI] \\
+\midrule
+MIMIC & PPG-20 & LR & 0.871 & 0.958 & $+0.086$ [$+0.012$, $+0.193$] & 0.965 & 0.980 & $+0.015$ [$+0.006$, $+0.028$] \\
+ &  & RF & 0.917 & 0.988 & $+0.071$ [$+0.022$, $+0.141$] & 0.968 & 0.993 & $+0.025$ [$+0.013$, $+0.040$] \\
+ &  & SVM & 0.910 & 0.984 & $+0.074$ [$+0.028$, $+0.142$] & 0.958 & 0.990 & $+0.032$ [$+0.015$, $+0.056$] \\
+ &  & GB & 0.915 & 0.991 & $+0.076$ [$+0.024$, $+0.148$] & 0.968 & 0.995 & $+0.027$ [$+0.014$, $+0.043$] \\
+ & PPG-9 & LR & 0.914 & 0.961 & $+0.047$ [$+0.004$, $+0.111$] & 0.975 & 0.981 & $+0.006$ [$+0.002$, $+0.013$] \\
+ &  & RF & 0.951 & 0.988 & $+0.037$ [$+0.010$, $+0.080$] & 0.982 & 0.993 & $+0.011$ [$+0.005$, $+0.018$] \\
+ &  & SVM & 0.947 & 0.983 & $+0.036$ [$+0.011$, $+0.075$] & 0.977 & 0.989 & $+0.012$ [$+0.005$, $+0.021$] \\
+ &  & GB & 0.941 & 0.989 & $+0.048$ [$+0.016$, $+0.099$] & 0.977 & 0.994 & $+0.017$ [$+0.008$, $+0.028$] \\
+ & Waveform & CNN & 0.707 & 0.999 & $+0.291$ [$+0.156$, $+0.435$] & 0.716 & 1.000 & $+0.284$ [$+0.141$, $+0.440$] \\
+\midrule
+Fuwai & PPG-20 & LR & 0.880 & 0.892 & $+0.012$ [$+0.008$, $+0.016$] & 0.892 & 0.902 & $+0.010$ [$+0.007$, $+0.015$] \\
+ &  & RF & 0.926 & 0.957 & $+0.030$ [$+0.020$, $+0.044$] & 0.931 & 0.959 & $+0.027$ [$+0.017$, $+0.041$] \\
+ &  & SVM & 0.926 & 0.948 & $+0.023$ [$+0.015$, $+0.031$] & 0.931 & 0.951 & $+0.020$ [$+0.013$, $+0.028$] \\
+ &  & GB & 0.930 & 0.959 & $+0.029$ [$+0.020$, $+0.040$] & 0.935 & 0.961 & $+0.026$ [$+0.018$, $+0.037$] \\
+ & PPG-9 & LR & 0.878 & 0.885 & $+0.006$ [$+0.004$, $+0.009$] & 0.891 & 0.896 & $+0.005$ [$+0.003$, $+0.008$] \\
+ &  & RF & 0.932 & 0.951 & $+0.019$ [$+0.012$, $+0.028$] & 0.939 & 0.956 & $+0.017$ [$+0.010$, $+0.026$] \\
+ &  & SVM & 0.933 & 0.947 & $+0.014$ [$+0.009$, $+0.022$] & 0.940 & 0.952 & $+0.012$ [$+0.007$, $+0.019$] \\
+ &  & GB & 0.932 & 0.952 & $+0.020$ [$+0.013$, $+0.029$] & 0.939 & 0.957 & $+0.018$ [$+0.011$, $+0.027$] \\
+ & Waveform & CNN & 0.975 & 0.989 & $+0.014$ [$+0.008$, $+0.021$] & 0.977 & 0.990 & $+0.013$ [$+0.008$, $+0.020$] \\
+\bottomrule
+\end{tabular}
+
+\vspace{3pt}
+\parbox{\textwidth}{\scriptsize Means over 10 partitions with patients kept apart and 10 shuffled partitions (3 for the CNN). At most 120 epochs per patient. The quality threshold accepts 88.7\% of the MIMIC and 94.2\% of the Fuwai epochs of 10~s.}
+\end{table}
+
+\begin{table}[!h]
+\caption{Two Experiments on the Training Patients (Fuwai, AUC of AF Against All Other Rhythms)}
+\centering
+\footnotesize
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+ & \multicolumn{3}{c}{Number of training patients} & \multicolumn{2}{c}{Labels per training patient} \\
+\cmidrule(lr){2-4}\cmidrule(l){5-6}
+Model & 14 & 28 & 72 & Both & One \\
+\midrule
+CNN & 0.933 (0.920--0.942) & 0.946 (0.944--0.947) & 0.963 (0.962--0.964) & 0.933 (0.929--0.938) & 0.901 (0.876--0.921) \\
+SVM & 0.900 (0.895--0.907) & 0.916 (0.904--0.924) & 0.925 (0.924--0.927) & 0.909 (0.902--0.919) & 0.897 (0.884--0.903) \\
+\bottomrule
+\end{tabular}
+
+\vspace{3pt}
+\parbox{\textwidth}{\scriptsize Mean (range) over 3 repeats with 1,650--1,680 training segments, and over 5 repeats with 20 training patients on average and 60 segments of each. The patients of the test fold are the same in both arms. The SVM uses the PPG-9 features.}
+\end{table}
+
+\begin{table}[!h]
+\caption{Models Trained on the 35 MIMIC Patients and Tested on the 91 Fuwai Patients}
+\label{tab:external}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}llcccccc@{}}
+\toprule
+ & & \multicolumn{4}{c}{AUC of AF against} & \multicolumn{2}{c}{AF against all others} \\
+\cmidrule(lr){3-6}\cmidrule(l){7-8}
+Features & Model & sinus rhythm [95\% CI] & PAC, PVC [95\% CI] & SVT, VT [95\% CI] & all others [95\% CI] & Sensitivity & Specificity \\
+\midrule
+Spectral entropy & -- & 0.989 [0.981, 0.994] & 0.670 [0.600, 0.735] & 0.744 [0.658, 0.826] & 0.841 [0.804, 0.876] & -- & -- \\
+\midrule
+PPG-20 & LR & 0.984 [0.975, 0.992] & 0.692 [0.641, 0.739] & 0.805 [0.737, 0.866] & 0.860 [0.832, 0.886] & 0.91 & 0.73 \\
+ & RF & 0.995 [0.990, 0.998] & 0.710 [0.649, 0.768] & 0.884 [0.839, 0.925] & 0.890 [0.863, 0.915] & 0.95 & 0.71 \\
+ & SVM & 0.982 [0.972, 0.990] & 0.738 [0.682, 0.786] & 0.907 [0.870, 0.937] & 0.897 [0.873, 0.918] & 0.95 & 0.67 \\
+ & GB & 0.994 [0.990, 0.997] & 0.732 [0.671, 0.783] & 0.867 [0.816, 0.912] & 0.891 [0.865, 0.916] & 0.96 & 0.71 \\
+\midrule
+PPG-9 & LR & 0.991 [0.985, 0.995] & 0.718 [0.662, 0.768] & 0.806 [0.741, 0.869] & 0.871 [0.842, 0.897] & 0.88 & 0.77 \\
+ & RF & 0.997 [0.994, 0.999] & 0.708 [0.652, 0.763] & 0.897 [0.858, 0.932] & 0.894 [0.870, 0.917] & 0.96 & 0.71 \\
+ & SVM & 0.995 [0.991, 0.998] & 0.711 [0.661, 0.759] & 0.916 [0.884, 0.944] & 0.899 [0.877, 0.919] & 0.95 & 0.71 \\
+ & GB & 0.997 [0.994, 0.998] & 0.719 [0.661, 0.772] & 0.860 [0.808, 0.910] & 0.888 [0.860, 0.912] & 0.96 & 0.71 \\
+\midrule
+PPG waveform & CNN & 0.859 [0.809, 0.900] & 0.741 [0.663, 0.811] & 0.714 [0.607, 0.812] & 0.790 [0.740, 0.837] & 0.94 & 0.53 \\
+\bottomrule
+\end{tabular}
+
+\vspace{3pt}
+\parbox{\textwidth}{\scriptsize All 46,827 segments of 10~s. Cut-off 0.5. The CI is from a bootstrap over the 91 patients.}
+\end{table}
+
+\begin{table}[!h]
+\caption{Patients and Epochs in the Test Folds}
+\label{tab:folds}
+\centering
+\footnotesize
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+Dataset & Fold & Patients with AF & Patients without AF & AF epochs & Other epochs \\
+\midrule
+MIMIC, 30 s, main partition & 1 & 4 & 3 & 160 & 120 \\
+ & 2 & 3 & 4 & 120 & 160 \\
+ & 3 & 4 & 3 & 160 & 120 \\
+ & 4 & 4 & 3 & 160 & 120 \\
+ & 5 & 4 & 3 & 160 & 120 \\
+\midrule
+Fuwai, 10 s, first partition & 1 & 13 & 5 & 695 & 1,465 \\
+ & 2 & 14 & 5 & 683 & 1,546 \\
+ & 3 & 13 & 5 & 656 & 1,405 \\
+ & 4 & 14 & 4 & 672 & 1,488 \\
+ & 5 & 14 & 4 & 715 & 1,445 \\
+\bottomrule
+\end{tabular}
+
+\vspace{3pt}
+\parbox{\textwidth}{\scriptsize Folds are stratified by class and grouped by patient. In Fuwai most patients have both AF and other rhythms, and they are counted as patients with AF. At most 120 segments per Fuwai patient.}
+\end{table}
+
+\begin{table}[!h]
+\caption{The 26 Sequence Features of an Interval Series $x_1,\dots,x_n$ ($q_i=x_i/\mathrm{median}(x)$)}
+\label{tab:seqfeatures}
+\centering
+\footnotesize
+\begin{tabular}{@{}lL{13.2cm}@{}}
+\toprule
+Group & Features \\
+\midrule
+Basic (4) & Mean; CV; RMSSD/mean; turning point ratio \\
+Distribution (8) & Median of $|q_i-1|$; share of successive differences above 50~ms; skewness; kurtosis; entropy of the histogram of $q_i$ (16 bins, 0.3--1.9); smallest and largest $q_i$; share of intervals with $|q_i-1|<0.08$ \\
+Poincar\'e plot (3) & SD1/mean; SD2/mean; SD1/SD2 \\
+Order (4) & Autocorrelation at lags 1, 2, and 3; sample entropy of $q_i$ with $m=1$ and tolerance 0.06 \\
+Premature beats (4) & Share of short ($q_i<0.85$) and of long ($q_i>1.15$) intervals; share of short intervals followed by a long one; CV without these pairs \\
+Pattern (3) & Share of the variance that remains after subtracting the mean of every second, third, or fourth interval \\
+\bottomrule
+\end{tabular}
+
+\vspace{3pt}
+\parbox{\textwidth}{\scriptsize PP intervals come from MSPTDfast, RR intervals from the annotated beats of VitalDB. A window needs at least five intervals.}
+\end{table}
+
+\begin{table}[!h]
+\caption{PP Intervals of the PPG and RR Intervals of the Simultaneous ECG (MIMIC, 33 Patients With a Usable Pulse)}
+\label{tab:prv}
+\centering
+\footnotesize
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Quantity per patient & Non-AF ($n=14$) & AF ($n=19$) & $p$ \\
+\midrule
+Constant delay of the pulse (s) & 0.62 [0.56, 0.70] & 0.74 [0.69, 0.76] & 0.012 \\
+SD of the pulse arrival time (ms) & 16.2 [14.7, 18.8] & 23.1 [17.9, 27.0] & 0.019 \\
+\midrule
+Mean of PP $-$ RR (ms) & 0.00 [$-$0.09, 0.07] & 0.45 [0.31, 0.98] & $7.7\times10^{-5}$ \\
+SD of PP $-$ RR (ms) & 13.8 [10.5, 17.2] & 21.6 [16.4, 27.3] & 0.007 \\
+PP within 30 ms of RR (\%) & 97.8 [94.9, 98.6] & 92.9 [85.2, 94.9] & 0.004 \\
+\midrule
+R peaks without a pulse (\%) & 0.9 [0.2, 1.7] & 7.8 [5.3, 11.8] & $6.8\times10^{-6}$ \\
+\quad after a short RR interval$^{a}$ (\%) & 26.9 [18.6, 32.2] & 24.1 [18.2, 39.8] & 0.887 \\
+\quad after other RR intervals (\%) & 0.8 [0.2, 1.6] & 2.6 [1.6, 7.2] & $5.8\times10^{-4}$ \\
+Pulses without an R peak (\%) & 0.3 [0.2, 1.3] & 0.8 [0.3, 1.9] & 0.090 \\
+\midrule
+CV of the matched RR intervals & 0.047 [0.027, 0.052] & 0.187 [0.155, 0.229] & $1.4\times10^{-6}$ \\
+CV of the matched PP intervals & 0.051 [0.035, 0.062] & 0.188 [0.158, 0.237] & $1.4\times10^{-6}$ \\
+RMSSD/mean of the matched RR intervals & 0.047 [0.034, 0.052] & 0.252 [0.214, 0.315] & $1.4\times10^{-6}$ \\
+RMSSD/mean of the matched PP intervals & 0.054 [0.051, 0.070] & 0.250 [0.220, 0.307] & $1.4\times10^{-6}$ \\
+\bottomrule
+\end{tabular}
+
+\vspace{3pt}
+\parbox{\textwidth}{\scriptsize Median [interquartile range] over patients. Matched intervals: both R peaks have a pulse, and no pulse lies between. $^{a}$RR interval before the beat below 0.8 times the median of the patient; patients with at least 20 such beats (18 AF, 3 non-AF). $p$: Mann--Whitney $U$ test, not corrected.}
+\end{table}
+
+\begin{table}[!h]
+\caption{All Metrics for Patients That Were Not Used for Training}
+\label{tab:full}
+\centering
+\scriptsize
+\setlength{\tabcolsep}{2.6pt}
+\begin{tabular}{@{}lllcccccccccccc@{}}
+\toprule
+Test data & Features & Model & Recall & Spec. & Prec. & NPV & F1 & MCC & Bal.\ acc. & Acc. & AUC & AUPRC & Brier & ECE \\
+\midrule
+MIMIC, 30 s & PPG-20 & LR & 0.929 & 0.848 & 0.879 & 0.910 & 0.903 & 0.783 & 0.889 & 0.892 & 0.920 & 0.854 & 0.089 & 0.048 \\
+ &  & RF & 0.936 & 0.830 & 0.867 & 0.916 & 0.900 & 0.774 & 0.883 & 0.887 & 0.924 & 0.918 & 0.098 & 0.090 \\
+ &  & SVM & 0.925 & 0.778 & 0.832 & 0.897 & 0.876 & 0.716 & 0.852 & 0.858 & 0.950 & 0.956 & 0.097 & 0.062 \\
+ &  & GB & 0.946 & 0.833 & 0.870 & 0.929 & 0.907 & 0.789 & 0.889 & 0.894 & 0.946 & 0.945 & 0.097 & 0.091 \\
+\midrule
+ & PPG-9 & LR & 0.942 & 0.864 & 0.892 & 0.926 & 0.916 & 0.812 & 0.903 & 0.906 & 0.965 & 0.968 & 0.073 & 0.046 \\
+ &  & RF & 0.962 & 0.841 & 0.878 & 0.949 & 0.918 & 0.814 & 0.901 & 0.906 & 0.978 & 0.981 & 0.062 & 0.034 \\
+ &  & SVM & 0.971 & 0.881 & 0.907 & 0.962 & 0.938 & 0.861 & 0.926 & 0.930 & 0.984 & 0.986 & 0.053 & 0.034 \\
+ &  & GB & 0.970 & 0.856 & 0.889 & 0.960 & 0.928 & 0.837 & 0.913 & 0.918 & 0.983 & 0.986 & 0.070 & 0.065 \\
+\midrule
+ & Waveform & CNN & 0.925 & 0.373 & 0.637 & 0.807 & 0.754 & 0.364 & 0.649 & 0.673 & 0.732 & 0.721 & 0.274 & 0.251 \\
+\midrule
+126 patients, 10 s & PPG-20 & LR & 0.862 & 0.792 & 0.718 & 0.903 & 0.783 & 0.637 & 0.827 & 0.818 & 0.884 & 0.737 & 0.133 & 0.064 \\
+ &  & RF & 0.831 & 0.854 & 0.778 & 0.892 & 0.804 & 0.678 & 0.843 & 0.845 & 0.927 & 0.868 & 0.106 & 0.011 \\
+ &  & SVM & 0.830 & 0.858 & 0.783 & 0.892 & 0.806 & 0.682 & 0.844 & 0.848 & 0.925 & 0.863 & 0.108 & 0.030 \\
+ &  & GB & 0.870 & 0.835 & 0.764 & 0.913 & 0.814 & 0.691 & 0.852 & 0.848 & 0.929 & 0.866 & 0.107 & 0.045 \\
+\midrule
+ & PPG-9 & LR & 0.869 & 0.798 & 0.726 & 0.908 & 0.791 & 0.650 & 0.834 & 0.825 & 0.891 & 0.760 & 0.129 & 0.060 \\
+ &  & RF & 0.858 & 0.847 & 0.775 & 0.906 & 0.814 & 0.693 & 0.852 & 0.851 & 0.928 & 0.860 & 0.103 & 0.013 \\
+ &  & SVM & 0.874 & 0.839 & 0.769 & 0.915 & 0.818 & 0.698 & 0.856 & 0.852 & 0.925 & 0.844 & 0.105 & 0.025 \\
+ &  & GB & 0.890 & 0.822 & 0.754 & 0.924 & 0.817 & 0.695 & 0.856 & 0.848 & 0.926 & 0.848 & 0.108 & 0.047 \\
+\midrule
+ & Sequence & LR & 0.910 & 0.859 & 0.798 & 0.939 & 0.850 & 0.753 & 0.884 & 0.878 & 0.944 & 0.885 & 0.090 & 0.040 \\
+ &  & RF & 0.878 & 0.894 & 0.836 & 0.923 & 0.857 & 0.765 & 0.886 & 0.888 & 0.952 & 0.905 & 0.082 & 0.010 \\
+ &  & GB & 0.901 & 0.875 & 0.816 & 0.935 & 0.857 & 0.764 & 0.888 & 0.885 & 0.950 & 0.902 & 0.086 & 0.034 \\
+\midrule
+ & PPG-9 + seq. & LR & 0.906 & 0.857 & 0.796 & 0.937 & 0.847 & 0.748 & 0.882 & 0.876 & 0.943 & 0.883 & 0.092 & 0.041 \\
+ &  & RF & 0.877 & 0.897 & 0.839 & 0.922 & 0.858 & 0.768 & 0.887 & 0.889 & 0.956 & 0.917 & 0.080 & 0.010 \\
+ &  & GB & 0.894 & 0.879 & 0.819 & 0.931 & 0.855 & 0.762 & 0.887 & 0.885 & 0.952 & 0.910 & 0.086 & 0.040 \\
+\midrule
+ & Waveform & CNN & 0.896 & 0.902 & 0.849 & 0.934 & 0.872 & 0.790 & 0.899 & 0.899 & 0.962 & 0.934 & 0.077 & 0.045 \\
+\midrule
+ & Both & Mean of GB, CNN & 0.920 & 0.912 & 0.865 & 0.949 & 0.892 & 0.823 & 0.916 & 0.915 & 0.971 & 0.950 & 0.065 & 0.024 \\
+\bottomrule
+\end{tabular}
+
+\vspace{3pt}
+\parbox{\textwidth}{\scriptsize Cut-off 0.5. MIMIC: main partition, 760 of 1,400 epochs with AF. 126 patients: mean over 10 partitions, 5,701 of 14,970 epochs with AF. Recall is the sensitivity. NPV: negative predictive value. MCC: Matthews correlation coefficient. AUPRC: area under the precision--recall curve (average precision). ECE: expected calibration error, 10 bins. Lower is better for Brier and ECE.}
+\end{table}
+
+\begin{table}[!h]
+\caption{Contribution of Each Group of the 20 Baseline Features (MIMIC, Mean AUC of 10 Partitions)}
+\label{tab:groups}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3.2pt}
+\begin{tabular}{@{}lccccccccccccc@{}}
+\toprule
+ & & \multicolumn{4}{c}{This group alone} & \multicolumn{4}{c}{Change without this group} & \multicolumn{4}{c}{Change after permutation} \\
+\cmidrule(lr){3-6}\cmidrule(lr){7-10}\cmidrule(l){11-14}
+Group & Features & LR & RF & SVM & GB & LR & RF & SVM & GB & LR & RF & SVM & GB \\
+\midrule
+Amplitude & 3 & 0.509 & 0.518 & 0.566 & 0.524 & $-0.000$ & $+0.014$ & $+0.009$ & $-0.001$ & $-0.011$ & $+0.022$ & $+0.005$ & $+0.006$ \\
+Timing & 3 & 0.711 & 0.790 & 0.815 & 0.810 & $+0.005$ & $-0.017$ & $-0.012$ & $-0.005$ & $-0.004$ & $-0.039$ & $-0.020$ & $-0.022$ \\
+Complexity & 1 & 0.681 & 0.543 & 0.580 & 0.553 & $+0.006$ & $-0.001$ & $-0.004$ & $-0.001$ & $-0.028$ & $-0.000$ & $-0.000$ & $-0.002$ \\
+Autoregressive & 4 & 0.413 & 0.466 & 0.434 & 0.465 & $-0.005$ & $+0.005$ & $-0.006$ & $-0.002$ & $-0.005$ & $-0.002$ & $-0.007$ & $-0.002$ \\
+Hilbert & 6 & 0.532 & 0.571 & 0.581 & 0.542 & $-0.028$ & $+0.002$ & $+0.003$ & $+0.001$ & $-0.023$ & $+0.002$ & $-0.011$ & $+0.001$ \\
+Spectrum & 3 & 0.887 & 0.861 & 0.872 & 0.861 & $-0.212$ & $-0.128$ & $-0.177$ & $-0.125$ & $-0.517$ & $-0.245$ & $-0.443$ & $-0.335$ \\
+\bottomrule
+\end{tabular}
+
+\vspace{3pt}
+\parbox{\textwidth}{\scriptsize With all features the mean AUC in these partitions was 0.910 (LR), 0.887 (RF), 0.934 (SVM), 0.913 (GB). Permutation: the values of the group are exchanged between the epochs of the test fold (5 repeats). The autoregressive coefficients of the baseline were computed in single precision. The Yule--Walker equations of the oversampled signal are badly conditioned (median condition number 5$\times10^5$), so these coefficients contain rounding errors of up to 4~SD. With double precision the mean AUC changed by at most 0.001, and the smallest patient-level $p$ value of the four coefficients was 0.48.}
+\end{table}
+
+\begin{table}[!h]
+\caption{The Main Metrics With 95\% Confidence Intervals}
+\label{tab:fullci}
+\centering
+\scriptsize
+\setlength{\tabcolsep}{2.3pt}
+\begin{tabular}{@{}lllccccccc@{}}
+\toprule
+Test data & Features & Model & Recall & Specificity & Precision & F1 & MCC & Accuracy & AUPRC \\
+\midrule
+MIMIC, 30 s & PPG-20 & RF & 0.94 [0.85, 0.99] & 0.83 [0.65, 0.96] & 0.87 [0.76, 0.97] & 0.90 [0.83, 0.96] & 0.77 [0.61, 0.92] & 0.89 [0.80, 0.96] & 0.92 [0.81, 0.99] \\
+ & PPG-20 & SVM & 0.93 [0.83, 0.99] & 0.78 [0.61, 0.92] & 0.83 [0.74, 0.93] & 0.88 [0.80, 0.94] & 0.72 [0.54, 0.86] & 0.86 [0.77, 0.93] & 0.96 [0.91, 0.99] \\
+ & PPG-20 & GB & 0.95 [0.87, 0.99] & 0.83 [0.65, 0.97] & 0.87 [0.77, 0.97] & 0.91 [0.84, 0.97] & 0.79 [0.63, 0.93] & 0.89 [0.81, 0.96] & 0.95 [0.87, 0.99] \\
+ & PPG-9 & RF & 0.96 [0.92, 0.99] & 0.84 [0.67, 0.97] & 0.88 [0.78, 0.98] & 0.92 [0.86, 0.97] & 0.81 [0.67, 0.94] & 0.91 [0.83, 0.97] & 0.98 [0.96, 1.00] \\
+ & PPG-9 & SVM & 0.97 [0.94, 0.99] & 0.88 [0.76, 0.97] & 0.91 [0.83, 0.98] & 0.94 [0.89, 0.98] & 0.86 [0.75, 0.95] & 0.93 [0.87, 0.98] & 0.99 [0.97, 1.00] \\
+ & PPG-9 & GB & 0.97 [0.94, 0.99] & 0.86 [0.70, 0.98] & 0.89 [0.79, 0.98] & 0.93 [0.87, 0.98] & 0.84 [0.70, 0.95] & 0.92 [0.84, 0.97] & 0.99 [0.97, 1.00] \\
+ & Waveform & CNN & 0.93 [0.85, 0.98] & 0.37 [0.15, 0.60] & 0.64 [0.56, 0.73] & 0.75 [0.69, 0.83] & 0.36 [0.11, 0.58] & 0.67 [0.57, 0.78] & 0.72 [0.57, 0.88] \\
+126 patients, 10 s & PPG-20 & RF & 0.83 [0.79, 0.87] & 0.85 [0.82, 0.88] & 0.78 [0.72, 0.83] & 0.80 [0.76, 0.84] & 0.68 [0.62, 0.73] & 0.85 [0.82, 0.87] & 0.87 [0.82, 0.91] \\
+ & PPG-20 & SVM & 0.83 [0.79, 0.87] & 0.86 [0.83, 0.89] & 0.78 [0.72, 0.83] & 0.81 [0.77, 0.84] & 0.68 [0.63, 0.73] & 0.85 [0.83, 0.87] & 0.86 [0.82, 0.90] \\
+ & PPG-20 & GB & 0.87 [0.84, 0.90] & 0.83 [0.80, 0.87] & 0.76 [0.70, 0.82] & 0.81 [0.77, 0.85] & 0.69 [0.64, 0.74] & 0.85 [0.82, 0.87] & 0.87 [0.81, 0.91] \\
+ & PPG-9 & RF & 0.86 [0.81, 0.90] & 0.85 [0.81, 0.88] & 0.78 [0.72, 0.83] & 0.81 [0.77, 0.85] & 0.69 [0.64, 0.74] & 0.85 [0.83, 0.88] & 0.86 [0.81, 0.90] \\
+ & PPG-9 & SVM & 0.87 [0.83, 0.91] & 0.84 [0.81, 0.87] & 0.77 [0.71, 0.82] & 0.82 [0.78, 0.85] & 0.70 [0.65, 0.75] & 0.85 [0.83, 0.88] & 0.84 [0.79, 0.89] \\
+ & PPG-9 & GB & 0.89 [0.86, 0.92] & 0.82 [0.79, 0.86] & 0.75 [0.69, 0.81] & 0.82 [0.78, 0.85] & 0.69 [0.64, 0.74] & 0.85 [0.82, 0.87] & 0.85 [0.79, 0.90] \\
+ & Sequence & RF & 0.88 [0.84, 0.91] & 0.89 [0.86, 0.93] & 0.84 [0.78, 0.89] & 0.86 [0.82, 0.89] & 0.77 [0.71, 0.81] & 0.89 [0.86, 0.91] & 0.91 [0.86, 0.94] \\
+ & Sequence & GB & 0.90 [0.87, 0.93] & 0.88 [0.84, 0.91] & 0.82 [0.76, 0.87] & 0.86 [0.82, 0.89] & 0.76 [0.71, 0.81] & 0.89 [0.86, 0.91] & 0.90 [0.86, 0.94] \\
+ & Waveform & CNN & 0.90 [0.86, 0.93] & 0.90 [0.87, 0.93] & 0.85 [0.80, 0.89] & 0.87 [0.84, 0.90] & 0.79 [0.74, 0.84] & 0.90 [0.88, 0.92] & 0.93 [0.91, 0.96] \\
+ & Both & Mean of GB, CNN & 0.92 [0.89, 0.95] & 0.91 [0.88, 0.94] & 0.87 [0.82, 0.91] & 0.89 [0.86, 0.92] & 0.82 [0.78, 0.87] & 0.91 [0.89, 0.94] & 0.95 [0.92, 0.97] \\
+\bottomrule
+\end{tabular}
+
+\vspace{3pt}
+\parbox{\textwidth}{\scriptsize Same results as in Table~\ref{tab:full}. The CI is from a bootstrap over patients (2,000 resamples).}
+\end{table}
+
+\begin{table}[!h]
+\caption{Joint Training on 126 Patients With the Sequence Features (AUC of AF)}
+\label{tab:seqjoint}
+\centering
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}llcccccc@{}}
+\toprule
+ & & \multicolumn{4}{c}{All 126 patients, AF against} & \multicolumn{2}{c}{AF against all others, only} \\
+\cmidrule(lr){3-6}\cmidrule(l){7-8}
+Features & Model & all others & sinus rhythm & PAC, PVC & SVT, VT & MIMIC & Fuwai \\
+\midrule
+26 sequence features & LR & 0.944 [0.926, 0.961] & 0.976 [0.953, 0.992] & 0.869 [0.830, 0.904] & 0.932 [0.895, 0.960] & 0.951 [0.891, 0.993] & 0.938 [0.919, 0.956] \\
+ & RF & 0.952 [0.936, 0.967] & 0.982 [0.964, 0.995] & 0.874 [0.835, 0.910] & 0.947 [0.917, 0.970] & 0.962 [0.913, 0.995] & 0.947 [0.929, 0.963] \\
+ & GB & 0.950 [0.934, 0.965] & 0.981 [0.961, 0.994] & 0.872 [0.833, 0.907] & 0.946 [0.915, 0.970] & 0.958 [0.905, 0.994] & 0.946 [0.928, 0.962] \\
+\midrule
+PPG-9 + sequence & LR & 0.943 [0.924, 0.960] & 0.974 [0.950, 0.991] & 0.864 [0.827, 0.899] & 0.939 [0.905, 0.964] & 0.949 [0.885, 0.992] & 0.937 [0.917, 0.955] \\
+ & RF & 0.956 [0.941, 0.968] & 0.986 [0.973, 0.995] & 0.874 [0.838, 0.909] & 0.954 [0.931, 0.973] & 0.970 [0.932, 0.995] & 0.951 [0.933, 0.966] \\
+ & GB & 0.952 [0.936, 0.967] & 0.982 [0.965, 0.994] & 0.871 [0.833, 0.905] & 0.953 [0.928, 0.973] & 0.960 [0.910, 0.993] & 0.949 [0.931, 0.965] \\
+\midrule
+26, VitalDB added & LR & 0.943 [0.924, 0.960] & 0.976 [0.954, 0.992] & 0.874 [0.836, 0.908] & 0.921 [0.876, 0.955] & 0.954 [0.895, 0.993] & 0.936 [0.915, 0.954] \\
+ & GB & 0.951 [0.934, 0.966] & 0.981 [0.962, 0.995] & 0.881 [0.841, 0.916] & 0.940 [0.907, 0.966] & 0.962 [0.912, 0.996] & 0.945 [0.926, 0.962] \\
+\midrule
+PPG-9, GB &  & 0.926 [0.905, 0.942] & 0.975 [0.953, 0.990] & 0.786 [0.739, 0.830] & 0.929 [0.901, 0.950] & 0.935 [0.869, 0.977] & 0.926 [0.906, 0.942] \\
+CNN &  & 0.962 [0.946, 0.974] & 0.967 [0.947, 0.983] & 0.935 [0.911, 0.956] & 0.975 [0.962, 0.985] & 0.920 [0.860, 0.965] & 0.974 [0.963, 0.983] \\
+Mean of CNN and GB (26) &  & 0.971 [0.959, 0.981] & 0.985 [0.970, 0.994] & 0.932 [0.905, 0.955] & 0.974 [0.959, 0.986] & 0.963 [0.920, 0.990] & 0.973 [0.962, 0.982] \\
+\bottomrule
+\end{tabular}
+
+\vspace{3pt}
+\parbox{\textwidth}{\scriptsize Mean over the 10 partitions of Table~IV of the paper, with 95\% CI. The SVM was not run because of its training time. ``VitalDB added'': windows of RR intervals of 473 patients are added to every training set. These patients are not tested. The last rows repeat or combine models of the paper; ``Mean'' is the average of the two probabilities.}
+\end{table}
+
+\begin{table}[!h]
+\caption{AF Against Other Rhythms Within VitalDB, From RR Intervals (AUC)}
+\label{tab:vital}
+\centering
+\scriptsize
+\setlength{\tabcolsep}{2.4pt}
+\begin{tabular}{@{}cclcccccccc@{}}
+\toprule
+Window & Fea- & & \multicolumn{6}{c}{AUC [95\% CI] of AF against} & \multicolumn{2}{c}{Cut-off 0.5} \\
+\cmidrule(lr){4-9}\cmidrule(l){10-11}
+(s) & tures & Model & all others & normal rhythm & patterned ectopy & SND, AVB & WAP/MAT & SVTA & Sens. & Spec. \\
+\midrule
+10 & 4 & LR & 0.91 [0.90, 0.93] & 0.96 [0.95, 0.96] & 0.80 [0.76, 0.84] & 0.83 [0.79, 0.88] & 0.72 [0.62, 0.81] & 0.90 [0.81, 0.94] & 0.84 & 0.83 \\
+ &  & GB & 0.95 [0.94, 0.95] & 0.97 [0.97, 0.98] & 0.91 [0.89, 0.93] & 0.89 [0.86, 0.92] & 0.74 [0.65, 0.82] & 0.93 [0.84, 0.97] & 0.87 & 0.87 \\
+ & 26 & LR & 0.98 [0.98, 0.99] & 0.99 [0.99, 1.00] & 0.97 [0.96, 0.98] & 0.95 [0.93, 0.97] & 0.88 [0.80, 0.94] & 0.98 [0.94, 0.99] & 0.94 & 0.94 \\
+ &  & GB & 0.99 [0.98, 0.99] & 1.00 [0.99, 1.00] & 0.98 [0.97, 0.99] & 0.97 [0.95, 0.98] & 0.89 [0.83, 0.94] & 0.97 [0.90, 0.99] & 0.93 & 0.97 \\
+\midrule
+30 & 4 & LR & 0.95 [0.93, 0.96] & 0.98 [0.97, 0.99] & 0.76 [0.69, 0.83] & 0.82 [0.75, 0.89] & 0.73 [0.56, 0.88] & 0.95 [0.91, 0.98] & 0.93 & 0.87 \\
+ &  & GB & 0.98 [0.97, 0.98] & 0.99 [0.99, 0.99] & 0.96 [0.94, 0.97] & 0.93 [0.90, 0.95] & 0.86 [0.77, 0.94] & 0.99 [0.96, 1.00] & 0.92 & 0.94 \\
+ & 26 & LR & 1.00 [0.99, 1.00] & 1.00 [1.00, 1.00] & 0.99 [0.98, 1.00] & 0.98 [0.97, 0.99] & 0.94 [0.89, 0.99] & 1.00 [0.98, 1.00] & 0.97 & 0.98 \\
+ &  & GB & 1.00 [0.99, 1.00] & 1.00 [1.00, 1.00] & 0.99 [0.99, 1.00] & 0.99 [0.97, 0.99] & 0.97 [0.94, 0.99] & 1.00 [0.98, 1.00] & 0.96 & 0.98 \\
+\midrule
+60 & 4 & LR & 0.95 [0.93, 0.96] & 0.99 [0.98, 0.99] & 0.59 [0.47, 0.73] & 0.84 [0.75, 0.92] & 0.71 [0.52, 0.91] & 0.94 [0.91, 1.00] & 0.96 & 0.89 \\
+ &  & GB & 0.99 [0.98, 0.99] & 0.99 [0.99, 1.00] & 0.96 [0.94, 0.98] & 0.96 [0.93, 0.98] & 0.89 [0.80, 0.96] & 0.98 [0.92, 1.00] & 0.94 & 0.95 \\
+ & 26 & LR & 1.00 [0.99, 1.00] & 1.00 [1.00, 1.00] & 0.99 [0.99, 1.00] & 0.99 [0.98, 1.00] & 0.96 [0.90, 1.00] & 1.00 [0.99, 1.00] & 0.97 & 0.98 \\
+ &  & GB & 1.00 [1.00, 1.00] & 1.00 [1.00, 1.00] & 0.99 [0.99, 1.00] & 0.99 [0.98, 1.00] & 0.97 [0.94, 0.99] & 1.00 [1.00, 1.00] & 0.95 & 0.99 \\
+\midrule
+120 & 4 & LR & 0.95 [0.93, 0.96] & 0.99 [0.98, 0.99] & 0.39 [0.23, 0.59] & 0.87 [0.78, 0.95] & 0.69 [0.47, 0.96] & 0.93 [0.88, 1.00] & 0.97 & 0.89 \\
+ &  & GB & 0.99 [0.98, 0.99] & 1.00 [0.99, 1.00] & 0.94 [0.89, 0.97] & 0.96 [0.93, 0.99] & 0.90 [0.74, 0.99] & 1.00 [1.00, 1.00] & 0.94 & 0.95 \\
+ & 26 & LR & 1.00 [1.00, 1.00] & 1.00 [1.00, 1.00] & 0.99 [0.98, 1.00] & 0.99 [0.98, 1.00] & 0.96 [0.90, 1.00] & 1.00 [0.99, 1.00] & 0.98 & 0.98 \\
+ &  & GB & 1.00 [0.99, 1.00] & 1.00 [1.00, 1.00] & 0.99 [0.98, 1.00] & 0.99 [0.98, 1.00] & 0.97 [0.93, 1.00] & 1.00 [0.99, 1.00] & 0.95 & 0.99 \\
+\bottomrule
+\end{tabular}
+
+\vspace{3pt}
+\parbox{\textwidth}{\scriptsize Mean over 5 partitions with patients kept apart, at most 20 windows per patient and rhythm: 10 s, 11,984 windows of 473 patients; 30 s, 9,382 windows of 473 patients; 60 s, 5,695 windows of 467 patients; 120 s, 2,268 windows of 438 patients. SND: sinus node dysfunction. AVB: atrioventricular block. WAP/MAT: wandering atrial pacemaker or multifocal atrial rhythm. SVTA: supraventricular tachyarrhythmia. AF includes atrial flutter.}
+\end{table}
+
+\begin{table}[!h]
+\caption{Instructions, Estimated Cycles, and Time of Each Step on the Cortex-M4 (One 30-s Epoch)}
+\label{tab:stages}
+\centering
+\footnotesize
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Step & Million instructions & Million cycles & Time at 168~MHz (ms) \\
+\midrule
+Filter and detrending & 1.01 & 1.58 & 9.4 \\
+Amplitude & 0.90 & 1.27 & 7.5 \\
+Peaks and PP intervals & 0.36 & 0.47 & 2.8 \\
+Sample entropy & 85.36 & 125.25 & 745.5 \\
+Autoregressive & 2.78 & 3.79 & 22.6 \\
+Hilbert & 3.69 & 5.96 & 35.5 \\
+Welch spectrum & 1.07 & 1.63 & 9.7 \\
+\midrule
+Model: LR & 0.000 & 0.001 & 0.01 \\
+Model: RF & 0.029 & 0.041 & 0.25 \\
+Model: GB & 0.008 & 0.011 & 0.07 \\
+Model: SVM & 0.060 & 0.113 & 0.67 \\
+\midrule
+CNN: resampling & 1.12 & 1.95 & 11.6 \\
+CNN: network & 21.16 & 44.81 & 266.7 \\
+\bottomrule
+\end{tabular}
+
+\vspace{3pt}
+\parbox{\textwidth}{\scriptsize Mean of five epochs. The same instruction counts were obtained in two emulators (QEMU and Unicorn). Single precision, no use of the DSP instructions. In 1,400 epochs the correlation between the C and the Python value of a feature was at least 0.99999, except for the mean, which is zero after detrending, and the autoregressive coefficients (0.96--0.98), which the C code computes in double precision (see Table~\ref{tab:groups}).}
+\end{table}
+
+\begin{table}[!h]
+\caption{Which Features and Which Training Data Separate AF From Other Rhythms in the PPG of the 91 Fuwai Patients (AUC)}
+\label{tab:sequence}
+\centering
+\scriptsize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lllcccccc@{}}
+\toprule
+ & & & \multicolumn{4}{c}{AUC of AF against} & \multicolumn{2}{c}{Cut-off 0.5} \\
+\cmidrule(lr){4-7}\cmidrule(l){8-9}
+Trained on (patients) & Features & Model & sinus rhythm [95\% CI] & PAC, PVC [95\% CI] & SVT, VT [95\% CI] & all others [95\% CI] & Sens. & Spec. \\
+\midrule
+MIMIC PPG (35) & PPG-9 & LR & 0.991 [0.985, 0.995] & 0.718 [0.662, 0.768] & 0.806 [0.741, 0.869] & 0.871 [0.842, 0.897] & 0.88 & 0.77 \\
+ &  & RF & 0.997 [0.994, 0.999] & 0.708 [0.652, 0.763] & 0.897 [0.858, 0.932] & 0.894 [0.870, 0.917] & 0.96 & 0.71 \\
+ &  & SVM & 0.995 [0.991, 0.998] & 0.711 [0.661, 0.759] & 0.916 [0.884, 0.944] & 0.899 [0.877, 0.919] & 0.95 & 0.71 \\
+ &  & GB & 0.997 [0.994, 0.998] & 0.719 [0.661, 0.772] & 0.860 [0.808, 0.910] & 0.888 [0.860, 0.912] & 0.96 & 0.71 \\
+\midrule
+ & 4 interval features & LR & 0.989 [0.982, 0.994] & 0.646 [0.592, 0.695] & 0.691 [0.609, 0.771] & 0.821 [0.781, 0.855] & 0.85 & 0.73 \\
+ &  & RF & 0.995 [0.991, 0.998] & 0.744 [0.696, 0.788] & 0.824 [0.766, 0.879] & 0.884 [0.859, 0.907] & 0.94 & 0.70 \\
+ &  & SVM & 0.995 [0.992, 0.998] & 0.722 [0.684, 0.761] & 0.847 [0.803, 0.891] & 0.884 [0.865, 0.903] & 0.95 & 0.70 \\
+ &  & GB & 0.995 [0.990, 0.997] & 0.734 [0.683, 0.781] & 0.785 [0.714, 0.853] & 0.871 [0.842, 0.897] & 0.94 & 0.72 \\
+\midrule
+ & 26 sequence features & LR & 0.988 [0.978, 0.994] & 0.876 [0.836, 0.909] & 0.891 [0.852, 0.928] & 0.933 [0.911, 0.951] & 0.90 & 0.85 \\
+ &  & RF & 0.995 [0.992, 0.998] & 0.858 [0.813, 0.897] & 0.891 [0.843, 0.937] & 0.932 [0.908, 0.951] & 0.92 & 0.81 \\
+ &  & SVM & 0.994 [0.990, 0.997] & 0.862 [0.824, 0.896] & 0.887 [0.842, 0.931] & 0.931 [0.910, 0.949] & 0.92 & 0.82 \\
+ &  & GB & 0.995 [0.990, 0.998] & 0.839 [0.788, 0.882] & 0.852 [0.785, 0.915] & 0.916 [0.887, 0.941] & 0.91 & 0.81 \\
+\midrule
+VitalDB RR (473) & 4 interval features & LR & 0.989 [0.984, 0.992] & 0.645 [0.603, 0.683] & 0.730 [0.647, 0.807] & 0.831 [0.797, 0.860] & 0.87 & 0.74 \\
+ &  & RF & 0.994 [0.990, 0.997] & 0.742 [0.696, 0.781] & 0.765 [0.698, 0.833] & 0.868 [0.837, 0.894] & 0.70 & 0.83 \\
+ &  & SVM & 0.995 [0.991, 0.997] & 0.733 [0.698, 0.763] & 0.794 [0.736, 0.852] & 0.873 [0.848, 0.896] & 0.64 & 0.85 \\
+ &  & GB & 0.995 [0.991, 0.997] & 0.746 [0.703, 0.784] & 0.744 [0.665, 0.822] & 0.864 [0.832, 0.892] & 0.86 & 0.76 \\
+\midrule
+ & 26 sequence features & LR & 0.994 [0.988, 0.997] & 0.865 [0.825, 0.898] & 0.899 [0.859, 0.939] & 0.935 [0.915, 0.952] & 0.91 & 0.83 \\
+ &  & RF & 0.993 [0.989, 0.997] & 0.865 [0.822, 0.901] & 0.897 [0.853, 0.938] & 0.934 [0.912, 0.952] & 0.84 & 0.89 \\
+ &  & SVM & 0.988 [0.980, 0.993] & 0.869 [0.828, 0.905] & 0.890 [0.843, 0.933] & 0.931 [0.907, 0.950] & 0.85 & 0.89 \\
+ &  & GB & 0.992 [0.986, 0.996] & 0.867 [0.822, 0.904] & 0.873 [0.818, 0.927] & 0.928 [0.901, 0.949] & 0.89 & 0.85 \\
+\bottomrule
+\end{tabular}
+
+\vspace{3pt}
+\parbox{\textwidth}{\scriptsize All 46,827 segments of 10~s. No model has seen a Fuwai patient. The rows with PPG-9 repeat Table~\ref{tab:external}. VitalDB RR: ECG beat annotations, no PPG. The CI is from a bootstrap over the 91 patients.}
+\end{table}
+
+\begin{table}[!h]
+\caption{Confusion Matrices of All Models for Patients That Were Not Used for Training (Cut-off 0.5)}
+\label{tab:counts}
+\centering
+\footnotesize
+\begin{tabular}{@{}lllcccc@{}}
+\toprule
+ & & & \multicolumn{2}{c}{AF epochs} & \multicolumn{2}{c}{Non-AF epochs} \\
+\cmidrule(lr){4-5}\cmidrule(l){6-7}
+Test data & Features & Model & Predicted AF & Predicted non-AF & Predicted AF & Predicted non-AF \\
+\midrule
+MIMIC, 30 s & PPG-20 & LR & 706 & 54 & 97 & 543 \\
+ & PPG-20 & RF & 711 & 49 & 109 & 531 \\
+ & PPG-20 & SVM & 703 & 57 & 142 & 498 \\
+ & PPG-20 & GB & 719 & 41 & 107 & 533 \\
+ & PPG-9 & LR & 716 & 44 & 87 & 553 \\
+ & PPG-9 & RF & 731 & 29 & 102 & 538 \\
+ & PPG-9 & SVM & 738 & 22 & 76 & 564 \\
+ & PPG-9 & GB & 737 & 23 & 92 & 548 \\
+ & Waveform & CNN & 703 & 57 & 401 & 239 \\
+\midrule
+126 patients, 10 s & PPG-20 & LR & 4,913 & 788 & 1,932 & 7,337 \\
+ & PPG-20 & RF & 4,740 & 961 & 1,352 & 7,917 \\
+ & PPG-20 & SVM & 4,734 & 968 & 1,312 & 7,957 \\
+ & PPG-20 & GB & 4,959 & 742 & 1,530 & 7,739 \\
+ & PPG-9 & LR & 4,954 & 747 & 1,871 & 7,398 \\
+ & PPG-9 & RF & 4,890 & 811 & 1,417 & 7,852 \\
+ & PPG-9 & SVM & 4,980 & 721 & 1,492 & 7,777 \\
+ & PPG-9 & GB & 5,075 & 626 & 1,654 & 7,615 \\
+ & Sequence & LR & 5,188 & 513 & 1,311 & 7,958 \\
+ & Sequence & RF & 5,008 & 693 & 984 & 8,285 \\
+ & Sequence & GB & 5,139 & 562 & 1,156 & 8,113 \\
+ & PPG-9 + seq. & LR & 5,166 & 535 & 1,326 & 7,943 \\
+ & PPG-9 + seq. & RF & 5,002 & 699 & 958 & 8,311 \\
+ & PPG-9 + seq. & GB & 5,099 & 602 & 1,123 & 8,146 \\
+ & Waveform & CNN & 5,109 & 592 & 912 & 8,357 \\
+ & Both & Mean of GB, CNN & 5,246 & 455 & 818 & 8,451 \\
+\bottomrule
+\end{tabular}
+
+\vspace{3pt}
+\parbox{\textwidth}{\scriptsize Same results as in Table~\ref{tab:full}. MIMIC: main partition. 126 patients: mean number over 10 partitions, rounded.}
+\end{table}
+
+\begin{figure}[!h]
+\centering
+\includegraphics[width=0.95\textwidth]{figS1_signals.pdf}
+\caption{Recordings of one non-AF patient (left) and one AF patient (right) of MIMIC. (a) Filtered PPG with detected pulses. (b) PP intervals of the PPG and RR intervals of the simultaneous ECG over 30~s. (c) Welch power spectral density (PSD) of the same 30~s.}
+\end{figure}
+
+\begin{figure}[!h]
+\centering
+\includegraphics[width=0.9\textwidth]{figS2_patient_features.pdf}
+\caption{Four baseline features with the smallest patient-level $p$ values. Each mark is the median of the 40 epochs of one patient (16 non-AF, 19 AF).}
+\end{figure}
+
+\begin{figure}[!h]
+\centering
+\includegraphics[width=0.95\textwidth]{figS3_auc.pdf}
+\caption{Pooled out-of-fold ROC curves in the main partition for (a) the baseline features and (b) the amplitude-independent features. (c) Pooled AUC with 95\% CI.}
+\end{figure}
+
+\begin{figure}[!h]
+\centering
+\includegraphics[width=3.5in]{figS4_protocol.pdf}
+\caption{Pooled AUC of the same models with patients kept apart and with epochs shuffled, (a) on all epochs of MIMIC, (b) on the epochs accepted by the quality threshold, and (c) on Fuwai. Each mark is one partition, and bars mark the medians.}
+\end{figure}
+
+\begin{figure}[!h]
+\centering
+\includegraphics[width=\textwidth]{figS5_prv.pdf}
+\caption{PP intervals of the PPG against RR intervals of the ECG in 33 patients of MIMIC. (a), (b) Difference between the PP and the RR interval of the same two heartbeats (density on a logarithmic scale); the dashed lines enclose 95\% of the intervals. (c) Share of R peaks without a detected pulse in each patient, for AF also by the length of the RR interval before the beat (short: below 0.8 times the median). (d) CV of the PP and RR intervals of each 30-s epoch.}
+\end{figure}
+
+\begin{figure}[!h]
+\centering
+\includegraphics[width=\textwidth]{figS6_groups.pdf}
+\caption{Contribution of each group of the 20 baseline features on MIMIC with patients kept apart. (a) AUC with this group alone. (b) Change of the AUC when the group is left out. (c) Loss of AUC when the values of the group are permuted. Marks are means over 10 partitions, and lines show the range.}
+\end{figure}
+
+\begin{figure}[!h]
+\centering
+\includegraphics[width=\textwidth]{figS7_preprocessing.pdf}
+\caption{Processing of the PPG for the baseline features, 8~s of one non-AF patient (left) and one AF patient (right) of MIMIC. (a) Simultaneous ECG, used only as a reference. (b) PPG as recorded. (c) PPG after the band-pass filter and detrending, with the systolic peaks that give the PP intervals. (d) Envelope and (e) instantaneous frequency from the Hilbert transform of the filtered PPG. The gray lines mark the R peaks of the ECG. Each pulse follows its R peak after a delay that is nearly constant in a recording and includes the unknown delay of the monitor.}
+\end{figure}
+
+\begin{figure}[!h]
+\centering
+\includegraphics[width=0.95\textwidth]{figS8_importance.pdf}
+\caption{Importance of each of the 20 baseline features in the random forest on MIMIC, with patients kept apart. (a) Gini importance in the training folds. (b) Loss of AUC in the test folds when the values of the feature are permuted. Marks are means over 10 partitions, and lines show the range. AR: autoregressive.}
+\end{figure}
+
+\end{document}
