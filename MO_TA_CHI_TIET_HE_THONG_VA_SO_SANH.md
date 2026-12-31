@@ -70,13 +70,19 @@ Gọi q là khoảng nhịp chia cho trung vị của đoạn.
 | GB | 100 cây, tốc độ học 0,1, tối đa 31 lá, mỗi lá ít nhất 20 đoạn |
 | CNN | 5 khối tích chập (16, 32, 64, 64, 64 kênh, độ dài 7), batch norm, ReLU, max pooling 2, lấy trung bình theo thời gian, dropout 0,5; đầu vào 750 mẫu ở 25 Hz; 75.921 tham số; AdamW, 20 vòng, batch 64 |
 
+Ngoài ra có hai phương pháp đã công bố được viết lại để đối chứng: COSEn (sample entropy của khoảng nhịp với m = 1, dung sai bắt đầu từ 30 ms và nới đến khi có ít nhất 5 cặp khớp, cộng ln 2r, trừ ln của khoảng nhịp trung bình) và hồi quy logistic trên RMSSD chuẩn hóa, Shannon entropy (16 ô), turning point ratio. Mã nguồn: `MIMIC-III/pipeline/published_detectors.py`.
+
 Mọi mô hình đều cân bằng trọng số lớp. Thiết lập được chốt trước lần chạy đầu tiên.
 
-### 2.6. Cổng chất lượng
+### 2.6. Hiệu chuẩn xác suất
+
+Hiệu chuẩn tại chỗ: p' = 1 / (1 + exp(−(a + b·logit(p)))), với a và b ước lượng bằng hợp lý cực đại trên k bệnh nhân của bệnh viện mới, mỗi bệnh nhân có trọng số như nhau. Mã nguồn: `MIMIC-III/pipeline/calibration.py`. Kết quả ở mục 10 của [KET_QUA_PHAN_LOAI.md](KET_QUA_PHAN_LOAI.md).
+
+### 2.7. Cổng chất lượng
 
 Chỉ số là tương quan trung bình giữa từng xung và xung trung bình của đoạn. Đoạn dưới 0,86 bị xếp là "không đọc được", không phải "không rung nhĩ". Ngưỡng lấy từ bài đã công bố, không chỉnh theo dữ liệu.
 
-### 2.7. Bản C cho vi điều khiển
+### 2.8. Bản C cho vi điều khiển
 
 Viết bằng số thực đơn (single precision), không dùng heap. Chip mục tiêu là STM32F405: Cortex-M4F 168 MHz, 1 MB flash, 128 KB RAM. Chương trình chạy trong giả lập QEMU. Số chu kỳ ước tính từ số lệnh đã chạy và bảng thời gian lệnh của ARM.
 
@@ -124,11 +130,13 @@ Các số của nghiên cứu khác là số do chính tác giả công bố. B�
 
 ### 3.2. Fuwai, phần công khai (91 người)
 
+Tác giả bộ dữ liệu đã bỏ các đoạn nhiễu (19,4% của bộ đầy đủ) trước khi công bố. Mọi nghiên cứu dưới đây dùng phần đã bỏ nhiễu này.
+
 | Nghiên cứu | Phương pháp | Cách đánh giá | Kết quả |
 |---|---|---|---|
 | **Đề tài này** | Sequence-26; LR, RF, SVM, GB; 10 giây | Học trên MIMIC, thử ở đây | AF với các nhịp khác: AUC 0,92–0,93 |
 | **Đề tài này, CNN** | CNN trên dạng sóng; 10 giây | 5-fold, tách bệnh nhân | AF với các nhịp khác: AUC 0,975 |
-| Liu và cộng sự [11] | CNN; 10 giây | 45 người thử, 137 người học, loại 19,4% đoạn | AF: recall 0,944, specificity 0,934. Sáu nhịp: accuracy 0,850 |
+| Liu và cộng sự [11] | CNN; 10 giây | 45 người thử, 137 người học | AF: recall 0,944, specificity 0,934. Sáu nhịp: accuracy 0,850 |
 | Vargova và cộng sự [12] | RF, 12 đặc trưng | Chia theo người (63/14/14) | Ba lớp: accuracy 0,88 |
 | Gelen và cộng sự [13] | Đặc trưng mẫu; kNN, SVM | 10-fold, không nói rõ đơn vị chia | Sáu nhịp: accuracy 0,913 |
 | Wu và cộng sự [14] | Mạng phần dư và hồi quy | Trộn đoạn, 60/20/20 | Sáu nhịp: accuracy 0,924 |

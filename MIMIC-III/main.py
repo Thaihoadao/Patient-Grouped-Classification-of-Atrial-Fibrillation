@@ -15,7 +15,7 @@ STAGE_ORDER = (
     "cohort", "preprocess", "features", "refined_features", "ecg_check", "visualization",
     "statistics", "patient_statistics", "machine_learning", "evaluation",
     "nested", "extra_models", "split_gain", "external_validation", "prv_check", "feature_groups", "rhythm_study",
-    "official_split", "full_metrics", "export_models", "embedded", "paper_figures", "benchmark",
+    "official_split", "full_metrics", "published_detectors", "calibration", "export_models", "embedded", "paper_figures", "benchmark",
 )
 ALIASES = {
     "prep": "preprocess",
@@ -114,8 +114,8 @@ def run(stages, archive_dir, output_dir, force_stages=(),
             from pipeline import ar_check, feature_groups
             feature_groups.run(output_dir)
             ar_check.run(output_dir)
-        elif stage in ("rhythm_study", "official_split", "full_metrics"):
-            from pipeline import external_data, full_metrics, official_split, rhythm_study
+        elif stage in ("rhythm_study", "official_split", "full_metrics", "published_detectors", "calibration"):
+            from pipeline import calibration, external_data, full_metrics, official_split, published_detectors, rhythm_study
             if not external_data.FUWAI_DIR.exists():
                 print(f"Skipped: the Fuwai segments are not in {external_data.FUWAI_DIR} (see README).")
             elif stage == "rhythm_study":
@@ -125,6 +125,11 @@ def run(stages, archive_dir, output_dir, force_stages=(),
             elif stage == "official_split":
                 official_split.run(output_dir)
                 official_split.with_sequences(output_dir)
+            elif stage == "published_detectors":
+                published_detectors.run(output_dir)
+                published_detectors.premature_beats(output_dir)
+            elif stage == "calibration":
+                calibration.run(output_dir)
             else:
                 full_metrics.run(output_dir)
                 full_metrics.paired(output_dir)

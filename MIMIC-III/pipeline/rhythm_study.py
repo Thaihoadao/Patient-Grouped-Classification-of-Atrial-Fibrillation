@@ -77,7 +77,7 @@ def interval_table(rr):
 RHYTHM = list(interval_table(np.array([.8, .9, .7, .8, 1.0, .8])))
 
 
-def windows_of_case(path, subject, seconds):
+def windows_of_case(path, subject, seconds, describe=interval_table):
     d = pd.read_csv(path, usecols=["time_second", "beat_type", "rhythm_label", "bad_signal_quality"])
     d["rhythm_label"] = d.rhythm_label.fillna("none")
     run = (d.rhythm_label != d.rhythm_label.shift()).cumsum()
@@ -94,14 +94,14 @@ def windows_of_case(path, subject, seconds):
                 continue
             rows.append({"case_id": int(Path(path).stem.split("_")[-1]), "patient_id": f"V{subject}", "start": start,
                          "rhythm": label, "target": int(label == AF), "bad": bad[i].mean(),
-                         "ectopic": np.isin(beat[i], ["V", "S"]).mean(), **interval_table(rr)})
+                         "ectopic": np.isin(beat[i], ["V", "S"]).mean(), **describe(rr)})
     return rows
 
 
-def vitaldb_windows(folder, seconds, jobs=2):
+def vitaldb_windows(folder, seconds, jobs=2, describe=interval_table):
     meta = pd.read_csv(Path(folder) / "metadata.csv", usecols=["case_id", "subjectid"]).set_index("case_id").subjectid
     files = sorted((Path(folder) / "Annotation_Files").glob("*.csv"))
-    parts = Parallel(n_jobs=jobs)(delayed(windows_of_case)(f, meta[int(f.stem.split("_")[-1])], seconds) for f in files)
+    parts = Parallel(n_jobs=jobs)(delayed(windows_of_case)(f, meta[int(f.stem.split("_")[-1])], seconds, describe) for f in files)
     return pd.DataFrame([r for p in parts for r in p])
 
 

@@ -592,11 +592,132 @@ def fig_groups(output_dir=OUTPUT_DIR):
     return fig
 
 
+def _reliability(ax, d, models):
+    ax.plot([0, 1], [0, 1], color=PALE, lw=0.8, zorder=0)
+    for (features, model), name, color, marker, line in models:
+        r = d[(d.features == features) & (d.model == model) & (d.epochs >= 20)].sort_values("bin")
+        ax.plot(r.predicted, r.observed, marker=marker, ls=line, color=color, lw=1, ms=3.4, label=name)
+    ax.set(xlabel="Predicted probability of AF", ylabel="Observed share of AF", xlim=(0, 1), ylim=(0, 1))
+    ax.set_xticks([0, .2, .4, .6, .8, 1])
+    ax.set_yticks([0, .2, .4, .6, .8, 1])
+
+
+MIX = ("sequence and waveform", "mean of CNN and GB")
+RELIABLE = ((("waveform", "cnn"), "CNN", INK, "x", ":"), (("sequence-26", "gradient_boosting"), "GB, sequence", GREEN, "s", "--"),
+            (MIX, "CNN+GB", ORANGE, "^", "-"))
+LOCAL = ((("PPG-9", "random_forest"), "RF, PPG-9", GREY, "D"), (("sequence-26", "random_forest"), "RF, sequence", BLUE, "o"), (("waveform", "cnn"), "CNN", INK, "x"))
+
+
+def _local(ax, d, column, label):
+    """Median over 100 choices of the local patients, with the 5th and 95th percentile."""
+    sizes = sorted(d.local_patients.unique())
+    for i, (key, name, color, marker) in enumerate(LOCAL):
+        r = d[(d.features == key[0]) & (d.model == key[1])]
+        after = r[r.way == "recalibrated"].set_index("local_patients").loc[sizes]
+        before = r[r.way == "unchanged"].set_index("local_patients")[column].median()
+        at = np.arange(1, len(sizes) + 1) + (i - 1) * 0.14
+        ax.vlines(at, after[column + "_p05"], after[column + "_p95"], color=color, lw=0.8)
+        ax.plot(np.r_[(i - 1) * 0.14, at], np.r_[before, after[column]], marker=marker, color=color, lw=0.8, ms=3.4, label=name)
+    ax.set_xticks(range(len(sizes) + 1), ["0", *map(str, sizes)])
+    ax.set(xlabel="Local patients used for the correction", ylabel=label)
+
+
+def fig_calibration(output_dir=OUTPUT_DIR):
+    """Reliability in patients who were not used for training, and correction of the MIMIC models with patients of Fuwai."""
+    c, d = pd.read_csv(output_dir / "calibration_curves.csv"), pd.read_csv(output_dir / "recalibration.csv")
+    fig, axes = plt.subplots(1, 3, figsize=(FULL, 2.45), layout="constrained")
+    _reliability(axes[0], c[c.test == "both"], RELIABLE)
+    axes[0].legend(loc="upper left", borderpad=0, handlelength=2)
+    _local(axes[1], d, "ece", "Expected calibration error")
+    _local(axes[2], d, "specificity", "Specificity at cut-off 0.5")
+    axes[1].set_ylim(0, 0.45)
+    axes[1].legend(loc="upper right", borderpad=0)
+    for ax, tag in zip(axes, "abc"):
+        letter(ax, tag, dx=-0.24, dy=1.02)
+    return fig
+
+
+def fig_conference_order(output_dir=OUTPUT_DIR):
+    """Conference paper, Fig. 1: three segments, order against variability in VitalDB, AUC against premature beats."""
+    from pipeline import external_data as xd
+    from pipeline.beats import ppg_beats
+    X, keys = xd.fuwai()
+    where = {(k[1], k[2]): i for i, k in enumerate(keys)}
+    patient, rows = typical_segments(output_dir)
+    fig = plt.figure(figsize=(FULL, 2.3), layout="constrained")
+    grid = fig.add_gridspec(3, 3, width_ratios=[1.0, 0.95, 1.25])
+    for i, (rhythm, row) in enumerate(rows.items()):
+        ax = fig.add_subplot(grid[i, 0])
+        x = X[where[patient, row.epoch]]
+        t, b = np.arange(len(x)) / xd.FS_HZ, ppg_beats(x, xd.FS_HZ)
+        ax.plot(t, x, color=ORANGE if rhythm == "AF" else BLUE, lw=0.8)
+        ax.plot(t[b], x[b] + 0.12, "v", color=INK, ms=2.8, mew=0)
+        ax.set_title(f"{ {'sinus rhythm': 'Sinus rhythm'}.get(rhythm, rhythm)}, interval CV {row.pp_cv:.2f}", fontsize=7.5, pad=2)
+        ax.set(xlim=(0, 10), ylim=(x.min() - 0.08, x.max() + 0.28), yticks=[])
+        if i < 2:
+            ax.set_xticklabels([])
+        else:
+            ax.set_xlabel("Time (s)")
+        if i == 0:
+            letter(ax, "a", dx=-0.13, dy=1.05)
+        if i == 1:
+            ax.set_ylabel("PPG (a.u.)")
+    v = pd.read_csv(output_dir / "external_cache" / "VitalDB_rr_10s.csv")
+    v = v[v.bad == 0]
+    v["kind"] = v.rhythm.map({"N": "Normal rhythm", "AFIB/AFL": "AF or flutter", "Patterned Atrial Ectopy": "Patterned ectopy",
+                              "Patterned Ventricular Ectopy": "Patterned ectopy"})
+    each = v.dropna(subset=["kind"]).groupby(["kind", "patient_id"])[["rr_cv", "sample_entropy"]].median()
+    ax = fig.add_subplot(grid[:, 1])
+    for kind, color, marker in (("Normal rhythm", BLUE, "o"), ("Patterned ectopy", GREEN, "s"), ("AF or flutter", ORANGE, "^")):
+        ax.plot(each.loc[kind].rr_cv, each.loc[kind].sample_entropy, marker, color=color, ms=2.6, mew=0, alpha=0.65, label=kind)
+    ax.set(xlabel="CV of the RR intervals", ylabel="Sample entropy of the intervals", xlim=(-0.01, 0.62), ylim=(-0.12, 3.7))
+    ax.legend(loc="upper right", handletextpad=0.1, markerscale=1.6, borderpad=0)
+    letter(ax, "b", dx=-0.22, dy=1.02)
+    pub, seq, old = (pd.read_csv(output_dir / f"{n}.csv") for n in ("published_detectors", "vitaldb_to_ppg", "external_test"))
+    k = "AF vs PAC and PVC"
+    old = old[(old.train == "MIMIC") & (old.test == "Fuwai") & (old.features == "PPG-9") & (old.model == "random_forest") & (old.comparison == k)].iloc[0]
+    pick = lambda source, name: pub[(pub.test == f"Fuwai, trained on {source}") & (pub.method == name) & (pub.against == k)].iloc[0]
+    mine = lambda source: seq[(seq.train == source) & (seq.test == "Fuwai") & (seq.features == "sequence-26") & (seq.model == "random_forest") & (seq.against == k)].iloc[0]
+    lines = (("PPG-9, RF", (("PPG", old),)), ("COSEn", (("PPG", pick("MIMIC", "COSEn")), ("ECG", pick("VitalDB", "COSEn")))),
+             ("RMSSD, entropy,\nTPR", (("PPG", pick("MIMIC", "RMSSD, entropy, TPR")), ("ECG", pick("VitalDB", "RMSSD, entropy, TPR")))),
+             ("Interval sequence,\nRF (ours)", (("PPG", mine("MIMIC PPG")), ("ECG", mine("VitalDB ECG")))))
+    ax = fig.add_subplot(grid[:, 2])
+    look = {"PPG": ("Trained on PPG of 35 patients", BLUE, "o", -0.13), "ECG": ("Trained on ECG of 473 patients", ORANGE, "^", 0.13)}
+    for i, (name, points) in enumerate(lines):
+        for way, r in points:
+            label, color, marker, shift = look[way]
+            shift *= len(points) > 1
+            ax.plot([r.auc_lo, r.auc_hi], [i + shift] * 2, color=color, lw=1)
+            ax.plot(r.auc, i + shift, marker, color=color, ms=4, label=label if i == 1 else None)
+    ax.set_yticks(range(len(lines)), [n for n, _ in lines])
+    ax.tick_params(axis="y", length=0)
+    ax.set(xlabel="AUC of AF against PAC and PVC (Fuwai PPG)", xlim=(0.62, 0.96), ylim=(len(lines) - 0.5, -1.5))
+    ax.vlines([0.7, 0.8, 0.9], -0.45, len(lines) - 0.5, color=PALE, lw=0.4, zorder=0)
+    ax.legend(loc="upper left", borderpad=0, handletextpad=0.2, labelspacing=0.3)
+    letter(ax, "c", dx=-0.36, dy=1.02)
+    return fig
+
+
+def fig_conference_calibration(output_dir=OUTPUT_DIR):
+    """Conference paper, Fig. 2."""
+    c, d = pd.read_csv(output_dir / "calibration_curves.csv"), pd.read_csv(output_dir / "recalibration.csv")
+    fig, axes = plt.subplots(1, 2, figsize=(COLUMN + 0.1, 2.0), layout="constrained")
+    _reliability(axes[0], c[c.test == "both"], RELIABLE)
+    axes[0].legend(loc="upper left", borderpad=0, handlelength=1.8, fontsize=7)
+    _local(axes[1], d, "ece", "Calibration error (ECE)")
+    axes[1].set(ylim=(0, 0.52), xlabel="Local patients used")
+    axes[1].legend(loc="upper right", borderpad=0, fontsize=7)
+    for ax, tag in zip(axes, "ab"):
+        letter(ax, tag, dx=-0.42, dy=1.03)
+    return fig
+
+
 FIGURES = {
     "fig2_roc": fig_roc, "fig3_patients": fig_patients, "fig4_failures": fig_failures, "fig5_external": fig_external,
     "figS1_signals": fig_signals, "figS2_patient_features": fig_patient_features, "figS3_auc": fig_auc,
     "figS4_protocol": fig_protocol, "figS7_preprocessing": fig_preprocessing,
-    "figS8_importance": fig_importance,
+    "figS8_importance": fig_importance, "figS9_calibration": fig_calibration,
+    "conference_fig1": fig_conference_order, "conference_fig2": fig_conference_calibration,
     "fig6_sequence": fig_sequence, "figS5_prv": fig_prv, "figS6_groups": fig_groups,
 }
 
@@ -607,9 +728,9 @@ def run(archive_dir=ARCHIVE_DIR, output_dir=OUTPUT_DIR):
     folder.mkdir(parents=True, exist_ok=True)
     for name, draw in FIGURES.items():
         argument = archive_dir if draw in (fig_signals, fig_failures, fig_preprocessing) else output_dir
-        if draw in (fig_external, fig_roc, fig_sequence, fig_prv) and not (Path(output_dir) / "external_cache" / "Fuwai_pp_10s.csv").exists():
+        if draw in (fig_external, fig_roc, fig_sequence, fig_prv, fig_conference_order) and not (Path(output_dir) / "external_cache" / "Fuwai_pp_10s.csv").exists():
             continue                       # needs the public Fuwai segments and VitalDB, see README
         fig = draw(argument)
-        fig.savefig(folder / f"{name}.png")
+        fig.savefig(folder / f"{name}.png", bbox_inches="tight", pad_inches=0.06)
         plt.close(fig)
     print(f"Saved {len(FIGURES)} figures to {folder}")

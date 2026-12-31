@@ -1,0 +1,231 @@
+% IEEE EMBC 2027 full paper: at most 4 pages of content, page 5 only for acknowledgment and references (at most 20).
+% Compile with pdfLaTeX. References are in refs.bib, figures in figures/.
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts % needed for \thanks (corresponding author)
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{cite}
+\usepackage[hidelinks]{hyperref}
+\graphicspath{{figures/}}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\hyphenation{photo-plethys-mography photo-plethys-mo-gram}
+
+\begin{document}
+
+\title{Separating Atrial Fibrillation From Premature Beats in PPG With Interval Features Learned From ECG Annotations}
+\author{\IEEEauthorblockN{Hoang Anh Nguyen}
+\IEEEauthorblockA{School of Electrical and\\ Electronic Engineering\\
+Hanoi University of\\ Science and Technology\\
+Hanoi, Vietnam\\
+Anh.NH233951@sis.hust.edu.vn}
+\and
+\IEEEauthorblockN{Xuan Bach Dinh}
+\IEEEauthorblockA{School of Electrical and\\ Electronic Engineering\\
+Hanoi University of\\ Science and Technology\\
+Hanoi, Vietnam\\
+Bach.DX233953@sis.hust.edu.vn}
+\and
+\IEEEauthorblockN{Anh Vu Tran$^{*}$\thanks{$^{*}$Corresponding author.}}
+\IEEEauthorblockA{School of Electrical and\\ Electronic Engineering\\
+Hanoi University of\\ Science and Technology\\
+Hanoi, Vietnam\\
+vu.trananh@hust.edu.vn}}
+
+\maketitle
+
+\begin{abstract}
+Photoplethysmography (PPG) can screen for atrial fibrillation (AF), but premature beats also make the pulse irregular and cause false alarms. We tested whether the order of the heartbeat intervals separates the two, and whether it can be learned from annotated electrocardiograms (ECG) instead of labeled PPG. Classifiers with 26 features of the interval sequence were trained either on the PPG of 35 intensive-care patients or on the ECG beat annotations of 473 surgical patients. Both were tested without changes on 46,827 PPG segments of 10~s from 91 patients of another hospital. The area under the ROC curve (AUC) of AF against premature beats was 0.84--0.88 after training on PPG and 0.87 after training on ECG annotations. Nine common PPG features reached 0.71--0.72, and two published detectors trained on the same data 0.74--0.81. After training on both PPG datasets with patients kept apart (126 patients), the average of a convolutional network and gradient boosting on the interval features had an AUC of 0.971 [0.959, 0.981]. It labeled 20\% of the segments with premature beats as AF, compared with 44\% for a random forest with the common features and 40--41\% for the published detectors. In AF, 7.8\% of the heartbeats had no detectable pulse, against 0.9\% in sinus rhythm.
+
+\emph{Clinical relevance}---Fewer false alarms from premature beats would mean fewer unnecessary ECG recordings after PPG screening. The rhythm part of a PPG detector can be trained with existing annotated ECG recordings.
+\end{abstract}
+
+\section{Introduction}
+Wearable devices with photoplethysmography (PPG) are used to screen for atrial fibrillation (AF). A meta-analysis of smartphone studies found a sensitivity of 94\% and a specificity of 97\%, but rated the studies as small and prone to selection bias \cite{gill}. Premature beats are a main source of false alarms. In a validation of a wrist device all seven false-positive results came from patients with frequent premature beats \cite{doublecheck}, and ectopy was also the most common error of an entropy-based detector for ECG intervals \cite{lake}.
+
+A premature beat is followed by a pause, so premature atrial and ventricular contractions (PAC, PVC) make the intervals between pulses about as variable as AF does (Fig.~\ref{fig:order}a). What differs is the order of the intervals. AF has no pattern, whereas a premature beat is a short interval followed by a long one. Turning points, Poincar\'e plots, and entropy have been used to describe this \cite{dash,chong,lake}. Labeled PPG with premature beats is rare, however, while ECG recordings with annotated beats are common. If the information lies in the rhythm and not in the shape of the pulse, a PPG detector can be trained on ECG annotations.
+
+We test this idea across three hospitals. We compare the result with published detectors on the same patients, examine whether the predicted probabilities are correct in a new hospital, and measure how far pulse intervals can replace ECG intervals in AF. With one exception, no patient is in both the training and the test data. The exception shows how much the results rise when the segments of the same patients are shuffled \cite{saeb}.
+
+\section{Materials and Methods}
+\subsection{Data}
+\begin{table}[!t]
+\caption{Datasets and 10-s Windows}
+\label{tab:data}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2.4pt}
+\begin{tabular}{@{}llccc@{}}
+\toprule
+Dataset & Signal used & Patients (AF) & Windows & AF windows \\
+\midrule
+MIMIC PERform AF & PPG, ECG & 35 (19) & 4,200 & 2,280 \\
+Fuwai, public part & PPG & 91 (70) & 46,827 & 16,169 \\
+VitalDB arrhythmia & ECG intervals & 473 (107) & 11,984 & 2,066 \\
+\bottomrule
+\end{tabular}
+\end{table}
+We used three public datasets from different hospitals (Table~\ref{tab:data}). \emph{MIMIC PERform AF} \cite{charlton22,zenodo} contains 20~min of simultaneous fingertip PPG and ECG from each of 35 intensive-care patients in AF or in sinus rhythm (non-AF). \emph{Fuwai} is the public part of the dataset of Liu \emph{et al.} \cite{liu}. Its PPG segments were recorded during catheter ablation, and two cardiologists labeled them as sinus rhythm, PAC (3,773 segments), PVC (4,425), supraventricular or ventricular tachycardia (SVT, VT), or AF. Segments with artifacts, 19.4\% of the full dataset, had been removed before publication. The \emph{VitalDB} arrhythmia database \cite{vitalarr,vitaldb} gives the time of every heartbeat and the rhythm in the ECG of surgical patients. We used these annotations and no waveform. Its label of AF includes atrial flutter.
+
+All recordings are de-identified, and no new data were collected. The original studies were approved by the review boards of the Beth Israel Deaconess Medical Center and the Massachusetts Institute of Technology (MIMIC), the ethics committee of Fuwai Hospital, and the institutional review board of Seoul National University Hospital (VitalDB). Consent was given by the patients of Fuwai and waived for the other two.
+
+\subsection{Intervals and Features}
+The PPG was band-pass filtered (0.5--8~Hz), and systolic peaks were detected with MSPTDfast \cite{msptd} in NeuroKit2 \cite{nk}. The time between two peaks is the pulse-to-pulse (PP) interval. ECG R peaks were not used to find pulses. From VitalDB we took the RR intervals of the annotated beats in windows of 10~s within one rhythm, at most 20 windows per patient and rhythm.
+
+Each window is described by 26 numbers: mean, coefficient of variation (CV), root mean square of successive differences (RMSSD), and turning point ratio; eight features of the distribution of the intervals divided by their median; three of the Poincar\'e plot; autocorrelation at lags 1 to 3 and the sample entropy of the intervals ($m=1$, tolerance 6\% of the median); the shares of short, of long, and of short-then-long intervals, and the CV without such pairs; and the variance that remains after a repeating pattern of two, three, or four beats has been removed. The set was fixed before any of its values had been computed.
+
+\subsection{Classifiers and Published Detectors}
+Logistic regression (LR), a random forest (RF, 300 trees), a support vector machine (SVM), and gradient boosting (GB) were used with fixed settings and class weights. For comparison the same classifiers were trained with nine features that are common in PPG studies (PPG-9: four interval statistics, spectral entropy and peak frequency, sample entropy, envelope CV, and SD of the instantaneous frequency). A convolutional neural network (CNN) with five layers and 75,921 parameters used the waveform. Two published detectors were rebuilt and trained on the same windows: the coefficient of sample entropy (COSEn) \cite{lake} and the combination of RMSSD, Shannon entropy, and turning point ratio (TPR) \cite{dash}. Both were developed for ECG. COSEn used the published settings (templates of one interval, tolerance from 30~ms upward until five matches are found). For the second detector, logistic regression replaced the fixed limits, which had been chosen for other window lengths.
+
+\subsection{Evaluation}
+In the external test, models were trained on all patients of MIMIC or VitalDB and applied to all segments of Fuwai. In the joint test, five-fold cross-validation with whole patients in one fold was repeated ten times on the 126 patients of MIMIC and Fuwai (at most 120 segments per patient, 14,970 in total). We also trained on 46 Fuwai patients and tested on the 45 test patients of Liu \emph{et al.} The cut-off was always 0.5. The 95\% confidence intervals (CI) come from 2,000 bootstrap samples of patients, and models were compared in the same samples.
+
+Calibration was described by the slope of a logistic regression of the label on the log-odds (ideal value 1) and by the expected calibration error (ECE) \cite{calster}. To imitate the use of a detector in a new hospital, the probabilities of the MIMIC models were corrected with labeled segments of $k$ Fuwai patients (logistic recalibration, two parameters) and tested on the other patients, for 100 random choices of the $k$ patients (1,000 bootstrap samples for the CIs). The code, all result tables, and a longer report are available at \url{https://github.com/Thaihoadao/Patient-Grouped-Classification-of-Atrial-Fibrillation}.
+
+In 33 MIMIC patients with a usable pulse, PPG pulses were matched with the R peaks of the simultaneous ECG within 150~ms after removal of a constant delay.
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{conference_fig1.pdf}
+\caption{(a) Three segments of one Fuwai patient with detected pulses, chosen by rule as closest to the median interval CV of each rhythm. (b) VitalDB, 10-s windows: medians of each patient. The CV does not separate AF from patterned ectopy, the entropy of the sequence does. (c) AUC with 95\% CI on the PPG of Fuwai for detectors trained in another hospital.}
+\label{fig:order}
+\end{figure*}
+
+\section{Results}
+\subsection{Test in Another Hospital}
+\begin{table}[!t]
+\caption{Detectors Trained in Another Hospital, Tested on the PPG of 91 Fuwai Patients (AUC of AF Against Other Rhythms)}
+\label{tab:external}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}llcccc@{}}
+\toprule
+Detector & & Sinus & PAC, PVC [95\% CI] & SVT, VT & All others \\
+\midrule
+\multicolumn{6}{@{}l}{\emph{PPG of 35 patients (MIMIC)}} \\
+PPG-9 & LR & 0.991 & 0.72 [0.66, 0.77] & 0.81 & 0.87 \\
+ & RF & 0.997 & 0.71 [0.65, 0.76] & 0.90 & 0.89 \\
+ & SVM & 0.995 & 0.71 [0.66, 0.76] & 0.92 & 0.90 \\
+ & GB & 0.997 & 0.72 [0.66, 0.77] & 0.86 & 0.89 \\
+Waveform & CNN & 0.859 & 0.74 [0.66, 0.81] & 0.71 & 0.79 \\
+COSEn \cite{lake} &  & 0.986 & 0.74 [0.70, 0.78] & 0.90 & 0.90 \\
+Dash \cite{dash} &  & 0.972 & 0.80 [0.75, 0.84] & 0.86 & 0.90 \\
+Sequence & LR & 0.988 & 0.88 [0.84, 0.91] & 0.89 & 0.93 \\
+ & RF & 0.995 & 0.86 [0.81, 0.90] & 0.89 & 0.93 \\
+ & SVM & 0.994 & 0.86 [0.82, 0.90] & 0.89 & 0.93 \\
+ & GB & 0.995 & 0.84 [0.79, 0.88] & 0.85 & 0.92 \\
+\midrule
+\multicolumn{6}{@{}l}{\emph{ECG intervals of 473 patients (VitalDB)}} \\
+COSEn \cite{lake} &  & 0.986 & 0.74 [0.70, 0.78] & 0.90 & 0.90 \\
+Dash \cite{dash} &  & 0.967 & 0.81 [0.76, 0.85] & 0.87 & 0.90 \\
+Sequence & LR & 0.994 & 0.87 [0.83, 0.90] & 0.90 & 0.94 \\
+ & RF & 0.993 & 0.87 [0.82, 0.90] & 0.90 & 0.93 \\
+ & SVM & 0.988 & 0.87 [0.83, 0.90] & 0.89 & 0.93 \\
+ & GB & 0.992 & 0.87 [0.82, 0.90] & 0.87 & 0.93 \\
+\bottomrule
+\end{tabular}
+
+\vspace{2pt}
+\parbox{\columnwidth}{\scriptsize Training data in italics. Dash: RMSSD, Shannon entropy, and TPR. All 46,827 segments.}
+\end{table}
+Apart from the CNN, all detectors separated AF well from sinus rhythm (Table~\ref{tab:external}). They differed for premature beats. With PPG-9 the AUC of AF against PAC and PVC was only 0.71--0.72. The interval sequence raised it to 0.84--0.88, although MIMIC has no label for premature beats. Training on the ECG intervals of VitalDB gave 0.87 for each of the four classifiers, without any PPG in the training data. With the same training data the published detectors reached 0.74 (COSEn) and 0.80--0.81 (RMSSD, entropy, TPR). The differences to our RF, both trained on VitalDB, were 0.12 [0.09, 0.16] and 0.05 [0.03, 0.08].
+
+At the cut-off of 0.5 the RF with PPG-9 labeled 77\% of the PAC and PVC segments as AF. With the interval sequence the share was 44\% after training on MIMIC and 25\% after training on VitalDB. The sensitivities were 0.96, 0.92, and 0.84.
+
+Longer windows help. In five-fold cross-validation within VitalDB, with patients kept apart, the AUC of GB for AF against patterned ectopy rose from 0.982 in windows of 10~s to 0.995 in windows of 60~s.
+
+\subsection{Training on Both Hospitals}
+\begin{table}[!t]
+\caption{Joint Training, 126 Patients, Patients Kept Apart}
+\label{tab:joint}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2.6pt}
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+Detector & AUC [95\% CI] & Sens. & Spec. & PPV & Slope \\
+\midrule
+COSEn \cite{lake} & 0.897 [0.867, 0.923] & 0.89 & 0.85 & 0.78 & -- \\
+Dash \cite{dash} & 0.898 [0.870, 0.923] & 0.88 & 0.81 & 0.74 & -- \\
+\midrule
+RF, PPG-9 & 0.928 [0.910, 0.944] & 0.86 & 0.85 & 0.78 & 0.90 \\
+RF, sequence & 0.952 [0.936, 0.967] & 0.88 & 0.89 & 0.84 & 0.96 \\
+GB, sequence & 0.950 [0.934, 0.965] & 0.90 & 0.88 & 0.82 & 0.83 \\
+CNN & 0.962 [0.946, 0.974] & 0.90 & 0.90 & 0.85 & 0.59 \\
+CNN+GB & 0.971 [0.959, 0.981] & 0.92 & 0.91 & 0.87 & 1.10 \\
+\bottomrule
+\end{tabular}
+
+\vspace{2pt}
+\parbox{\columnwidth}{\scriptsize AF against all other rhythms, mean of ten partitions, cut-off 0.5. PPV: positive predictive value. Slope: calibration slope. CNN+GB: mean of the two probabilities, GB on the interval sequence.}
+\end{table}
+Table~\ref{tab:joint} shows the results with patients of both hospitals in the training data. The interval sequence was better than PPG-9 and the published detectors. The CNN had the highest AUC of the single models, but its difference to GB on the interval sequence was small ($+0.012$ [$-0.002$, $+0.026$]) and may be zero. The mean of the probabilities of the CNN and GB was best. It labeled 20\% [15, 26] of the PAC and PVC segments as AF, compared with 44\% [38, 51] for the RF with PPG-9, 40\% [33, 47] for COSEn, and 41\% [35, 47] for the second published detector. Its AUC was 0.07 [0.06, 0.10] higher than that of COSEn and 0.07 [0.06, 0.09] higher than that of the second published detector. At a specificity of 95\% its sensitivity was 0.85, compared with 0.55 for the RF with PPG-9. If 2\% of the segments were AF, the positive predictive value at this cut-off would be 26\% and 18\%.
+
+On the 45 test patients of Liu \emph{et al.} \cite{liu}, a CNN with six outputs had a sensitivity of 0.952 and a specificity of 0.925 for AF. The original network, trained on 137 patients instead of 46, had 0.944 and 0.934. For all six rhythms the accuracies were 0.842 and 0.850.
+
+With segments of the same patients in the training and the test data, the AUC of the four feature-based classifiers on MIMIC rose by 0.07--0.10 (30-s epochs, 20 baseline features) and that of the CNN by 0.29. On Fuwai the increase was 0.01--0.03.
+
+\subsection{Calibration}
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{conference_fig2.pdf}
+\caption{(a) Reliability in 126 patients who were not used for training. (b) Calibration error in Fuwai of models trained on MIMIC, before (0) and after correction with a few local patients. Median and 5th to 95th percentile of 100 random choices.}
+\label{fig:calibration}
+\end{figure}
+In the joint models the RF was well calibrated (Fig.~\ref{fig:calibration}a, Table~\ref{tab:joint}). The CNN was overconfident, with a slope of 0.59 [0.52, 0.69]. The average with GB had a slope of 1.10 [0.96, 1.32].
+
+In the new hospital the probabilities of the models trained on MIMIC were too high. They predicted 1.2--1.8 times as many segments with AF as there were. The ECE was 0.08 for the RF with the interval sequence, 0.14 for the RF with PPG-9, and 0.29 for the CNN. Correction with 20 local patients reduced the median ECE to 0.05, 0.06, and 0.08 (Fig.~\ref{fig:calibration}b). With three patients the result depended on who was chosen, and for the interval sequence the median error was larger than without correction (0.11). The correction does not change the AUC. For the RF with the interval sequence and 20 patients it moved the sensitivity from 0.92 to 0.82 and the specificity from 0.81 to 0.89. The CNN, whose AUC was low in this hospital, found only 53\% of the segments with AF after the correction.
+
+\subsection{Pulse Intervals and ECG Intervals}
+Where both beats had a pulse, PP and RR intervals agreed closely. The SD of the difference had a median of 22~ms in AF and 14~ms in non-AF. The larger effect was missing pulses. In the median AF patient 7.8\% of the R peaks had no pulse, compared with 0.9\% in non-AF, and after a short RR interval (below 0.8 times the median) the share was 24\%. Each missing pulse joins two RR intervals into one PP interval. The median CV of the intervals in AF was therefore 0.25 in the PPG and 0.20 in the ECG.
+
+\section{Discussion}
+The order of the heartbeats carries the information that PPG detectors need to tell AF from premature beats, and it can be learned without PPG. Detectors trained on ECG annotations from an operating room worked on fingertip PPG from a different hospital. They were as good as detectors trained on PPG, and they separated premature beats better than two published rules with the same training data. This route may help wherever annotated ECG recordings exist but labeled PPG does not.
+
+The CNN needed patients of the target hospital. Trained on MIMIC alone it reached an AUC of 0.79 in Fuwai, and 0.98 when trained on other patients of Fuwai. The interval features moved between hospitals with little loss. A good AUC in a new hospital also did not mean that the probabilities were right. Labeled segments of about 20 local patients reduced the calibration error of all models, and three patients were not reliable. Pulse rate variability overstated heart rate variability in AF because weak pulses were missed. This supports the view that one cannot simply replace the other \cite{yuda}.
+
+\begin{table}[!t]
+\caption{Published Results on the Same Public PPG Data}
+\label{tab:previous}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}L{2.15cm}L{3.35cm}L{2.9cm}@{}}
+\toprule
+Study & Evaluation & Result \\
+\midrule
+\multicolumn{3}{@{}l}{\emph{Fuwai, 91 patients, 10-s segments without artifacts}} \\
+This work, CNN with six outputs & 45 test patients, trained on 46 others & AF: sens.\ 0.952. Six rhythms: acc.\ 0.842 \\
+Liu \emph{et al.} \cite{liu} & Same test segments, trained on 137 patients & AF: sens.\ 0.944. Six rhythms: acc.\ 0.850 \\
+Li \emph{et al.} \cite{libio} & 60/20/20\% of the segments, patients not mentioned & AF: sens.\ 0.972. Six rhythms: acc.\ 0.887 \\
+Wu \emph{et al.} \cite{wu} & 60/20/20\% of the segments, shuffled & Six rhythms: acc.\ 0.924 \\
+\midrule
+\multicolumn{3}{@{}l}{\emph{MIMIC PERform AF, 35 patients, AF against non-AF}} \\
+This work, PPG-9, 30~s & Five-fold, patients apart, none rejected & AUC 0.96--0.98, acc.\ 0.91--0.93 \\
+Davies \emph{et al.} \cite{davies} & One subject left out & AUC 0.93 \\
+Das \emph{et al.} \cite{bayes} & External test & AUC 0.911 \\
+Choi \cite{choi} & Three-fold by subject, about 20\% rejected & Acc.\ 0.981 \\
+\bottomrule
+\end{tabular}
+
+\vspace{2pt}
+\parbox{\columnwidth}{\scriptsize The other values are those reported by the cited authors. No ranking is intended because the protocols differ.}
+\end{table}
+Published results on these datasets differ widely, and so do the protocols (Table~\ref{tab:previous}). For six rhythms, accuracies of 0.89 and 0.92 were reported for splits of the segments, and 0.85 with patients kept apart. On the same test patients our network came close to that of Liu \emph{et al.} with a third of the training patients. The gain that we measured after shuffling shows that such numbers can be compared only if the unit of splitting and the share of rejected segments are given.
+
+The study has limits. PPG was available from 126 patients, all recorded with bedside monitors at the fingertip, so the results do not apply to wrist devices during daily life. The public files do not give the age, sex, or skin tone of these patients, and we could not test for differences between such groups. Windows of 10~s hold only about 8 to 25 beats, and the separation from single premature beats remains incomplete. The interval features and the combination of the CNN and GB were defined after the first results on Fuwai were known, and the published detectors were adapted to short windows. The PPG of the VitalDB patients is public and is the next test set.
+
+\section{Conclusion}
+Features of the interval sequence raised the AUC of AF against premature beats in the PPG of a new hospital from 0.71--0.72 to 0.84--0.88, and ECG annotations were sufficient to train them. With patients of both hospitals in the training data, the combination with a CNN reached an AUC of 0.97. The probabilities should be corrected with recordings of about 20 local patients before a detector is used in a new hospital.
+
+\clearpage
+\section*{Acknowledgment}
+The authors used Claude (Anthropic) to write and test the analysis code, to draw the figures from the computed results, and to draft and edit the text of all sections. The authors reviewed the content and take full responsibility for it.
+
+\bibliographystyle{IEEEtran}
+\bibliography{refs}
+\end{document}

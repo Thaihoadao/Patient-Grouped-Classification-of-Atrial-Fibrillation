@@ -14,22 +14,29 @@ confidence intervals resample patients.
 
 [Preprint (PDF)](paper/Patient-Grouped_AF_PPG_ECG_MIMIC_PERform_preprint.pdf) and
 [supplement (PDF)](paper/supplement.pdf) by
-Hoang Anh Nguyen and Xuan Bach Dinh, version of 1 January 2027. **Not peer
+Hoang Anh Nguyen, Xuan Bach Dinh, and Anh Vu Tran, version of 1 January 2027. **Not peer
 reviewed.** Copyright stays with the authors.
+
+[Conference version (PDF)](paper/EMBC2027_conference_paper.pdf), "Separating Atrial Fibrillation From Premature Beats in PPG With
+Interval Features Learned From ECG Annotations": four pages and one page of references, written to the rules of
+IEEE EMBC 2027. It is a draft and has not been submitted.
 
 ## What is where
 
 | Folder or file | Content |
 |---|---|
-| [`paper/`](paper/) | Preprint and supplement as PDF |
+| [`paper/`](paper/) | Preprint, supplement, and conference version as PDF |
 | [`paper_ieee/`](paper_ieee/) | LaTeX source (IEEEtran), references, figures as vector PDF, Fig. 1 as draw.io file |
 | [`PPG_AF_IEEE_Overleaf.zip`](PPG_AF_IEEE_Overleaf.zip) | The same source, ready to upload to Overleaf |
+| [`paper_embc/`](paper_embc/) | LaTeX source of the conference version |
+| [`PPG_AF_EMBC2027_Overleaf.zip`](PPG_AF_EMBC2027_Overleaf.zip) | The same source, ready to upload to Overleaf |
 | [`figures/`](figures/) | All figures of the paper and the supplement as PNG |
 | [`MIMIC-III/pipeline/`](MIMIC-III/pipeline/) | Source code; all settings are in `config.py` |
 | [`MIMIC-III/main.py`](MIMIC-III/main.py), [`predict.py`](MIMIC-III/predict.py) | Run the analyses; apply a stored model |
 | [`MIMIC-III/analysis_results/`](MIMIC-III/analysis_results/) | Result tables (CSV) |
 | [`MIMIC-III/models/`](MIMIC-III/models/) | Trained models |
 | [`MIMIC-III/embedded/`](MIMIC-III/embedded/) | C version for a Cortex-M4 |
+| [`TRIPOD_AI_CHECKLIST.md`](TRIPOD_AI_CHECKLIST.md) | Reporting checklist for prediction models |
 | [`BAO_CAO_TOAN_DIEN_DU_AN_PPG`](BAO_CAO_TOAN_DIEN_DU_AN_PPG.md) ([PDF](BAO_CAO_TOAN_DIEN_DU_AN_PPG.pdf), [HTML](BAO_CAO_TOAN_DIEN_DU_AN_PPG.html)) | Project report in Vietnamese |
 | [`MO_TA_CHI_TIET_HE_THONG_VA_SO_SANH.md`](MO_TA_CHI_TIET_HE_THONG_VA_SO_SANH.md) | System description and comparison with published studies, in Vietnamese |
 | [`KET_QUA_PHAN_LOAI.md`](KET_QUA_PHAN_LOAI.md) | All classification results, in Vietnamese |
@@ -91,8 +98,10 @@ Single stages, for example `python main.py --stages patient_statistics,paper_fig
 | `rhythm_study` | `vitaldb_*.csv`, `sequence_joint.csv` | interval sequences: Tables S16, S17, S19; Fig. 6 |
 | `official_split` | `external_official_split.csv`, `official_split_metrics.csv` | test patients of Liu et al.: Table V; needs PyTorch |
 | `full_metrics` | `full_metrics.csv`, `fold_composition.csv`, `paired_sequence_differences.csv` | Tables S10, S13, S15, S20; Fig. 2 |
+| `published_detectors` | `published_detectors.csv`, `premature_beats.csv` | COSEn (Lake and Moorman 2011) and RMSSD + entropy + TPR (Dash et al. 2009) on the same data, false alarms from premature beats: Tables S21, S22 |
+| `calibration` | `calibration*.csv`, `recalibration.csv` | calibration and its correction with local patients: Tables S23, S24; Fig. S9 |
 | `embedded` | `embedded_*.csv` | C version on an emulated Cortex-M4: Tables VI, S18 |
-| `paper_figures` | `../figures/*.png` | Figs. 2-6, S1-S8; Fig. S7 shows the preprocessing and the Hilbert features on the PPG |
+| `paper_figures` | `../figures/*.png` | Figs. 2-6, S1-S9, and the two figures of the conference version; Fig. S7 shows the preprocessing and the Hilbert features on the PPG |
 | `export_models` | `../models/` | models trained on all patients; needs PyTorch |
 | `statistics`, `visualization`, `benchmark` | older epoch-level tests, plots, timing | background only |
 
@@ -139,5 +148,6 @@ from the executed instructions. Nothing has been measured on a real board.
   The comparison with premature beats alone, the experiment with one label per patient and
   the joint training were added after the first results.
 * The sequence features were defined after the errors on premature beats were known, but before they were computed on any dataset.
+* The published detectors and the calibration were added last. Nothing was tuned on their results.
 * `extra_cnn_simulation.csv` is a check on simulated pulses that is no longer in the paper.
 * `ecg_check` is a signal measurement, not a clinical reading of the ECG.

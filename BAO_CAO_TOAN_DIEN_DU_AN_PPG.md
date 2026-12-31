@@ -1,9 +1,9 @@
 # Báo cáo toàn diện: phát hiện rung nhĩ từ tín hiệu PPG
 
-Tác giả: Hoang Anh Nguyen, Xuan Bach Dinh, Trường Điện – Điện tử, Đại học Bách khoa Hà Nội.
+Tác giả: Hoang Anh Nguyen, Xuan Bach Dinh, Anh Vu Tran (tác giả liên hệ), Trường Điện – Điện tử, Đại học Bách khoa Hà Nội.
 Ngày 1/1/2027. Bản tiếng Việt của bài báo *Data Splitting, Signal Quality, and Premature Beats in PPG-Based Detection of Atrial Fibrillation*. Bài chưa qua phản biện.
 
-Bài báo: [PDF](paper/Patient-Grouped_AF_PPG_ECG_MIMIC_PERform_preprint.pdf), [phụ lục](paper/supplement.pdf), [nguồn LaTeX](paper_ieee/). Các bảng số đầy đủ: [KET_QUA_PHAN_LOAI.md](KET_QUA_PHAN_LOAI.md). Chi tiết kỹ thuật và so sánh với các nghiên cứu khác: [MO_TA_CHI_TIET_HE_THONG_VA_SO_SANH.md](MO_TA_CHI_TIET_HE_THONG_VA_SO_SANH.md).
+Bài báo: [PDF](paper/Patient-Grouped_AF_PPG_ECG_MIMIC_PERform_preprint.pdf), [phụ lục](paper/supplement.pdf), [nguồn LaTeX](paper_ieee/). Bản hội thảo 4 trang nội dung + 1 trang tài liệu tham khảo cho IEEE EMBC 2027: [PDF](paper/EMBC2027_conference_paper.pdf), [nguồn LaTeX](paper_embc/). Các bảng số đầy đủ: [KET_QUA_PHAN_LOAI.md](KET_QUA_PHAN_LOAI.md). Chi tiết kỹ thuật và so sánh với các nghiên cứu khác: [MO_TA_CHI_TIET_HE_THONG_VA_SO_SANH.md](MO_TA_CHI_TIET_HE_THONG_VA_SO_SANH.md).
 
 ## 1. Tóm tắt
 
@@ -12,6 +12,9 @@ Bài báo: [PDF](paper/Patient-Grouped_AF_PPG_ECG_MIMIC_PERform_preprint.pdf), [
 - Mô hình tốt nhất (trung bình của CNN và gradient boosting) đạt AUC 0,971, recall 0,920, specificity 0,912, precision 0,865 trên 126 người.
 - Trộn đoạn của cùng một người vào cả tập huấn luyện và tập kiểm tra làm AUC tăng giả 0,066–0,104 với bốn mô hình dùng đặc trưng và 0,295 với CNN.
 - Ngoại tâm thu dễ bị nhầm thành AF. Thêm 26 đặc trưng về thứ tự các nhịp đưa AUC giữa AF và ngoại tâm thu từ 0,71–0,72 lên 0,84–0,88.
+- Hai phương pháp đã công bố (COSEn; RMSSD + entropy + TPR), chạy trên cùng dữ liệu, đạt 0,74–0,81 ở cùng phép thử đó.
+- Trong 126 người, tỷ lệ đoạn ngoại tâm thu bị gọi nhầm là AF giảm từ 44% (RF với PPG-9) xuống 20% (CNN + GB).
+- Xác suất của mô hình học ở một bệnh viện bị cao quá khi mang sang bệnh viện khác. Hiệu chuẩn bằng khoảng 20 bệnh nhân tại chỗ giảm được sai số này.
 - Bản C với Random Forest cần 273 KB flash, 77 KB RAM và khoảng 0,83 giây cho mỗi đoạn 30 giây trên STM32F405 giả lập.
 
 ## 2. Câu hỏi nghiên cứu
@@ -20,14 +23,15 @@ Bài báo: [PDF](paper/Patient-Grouped_AF_PPG_ECG_MIMIC_PERform_preprint.pdf), [
 2. Mô hình học ở một bệnh viện có dùng được ở bệnh viện khác không?
 3. Các nhịp bất thường khác, nhất là ngoại tâm thu, có bị nhầm thành AF không, và sửa thế nào?
 4. Khoảng cách giữa các xung PPG khác khoảng RR của ECG ra sao khi có rung nhĩ?
-5. Toàn bộ chuỗi xử lý có chạy vừa trên một vi điều khiển thông dụng không?
+5. Xác suất mà mô hình đưa ra có đúng không, và một bệnh viện mới cần bao nhiêu bệnh nhân để hiệu chuẩn lại?
+6. Toàn bộ chuỗi xử lý có chạy vừa trên một vi điều khiển thông dụng không?
 
 ## 3. Dữ liệu
 
 | Bộ dữ liệu | Bệnh nhân | Tín hiệu | Đoạn | Nhãn |
 |---|---|---|---|---|
 | MIMIC PERform AF | 35 (19 AF, 16 non-AF) | PPG và ECG ghi cùng lúc, 125 Hz, 20 phút mỗi người | 1.400 đoạn 30 giây (760 AF, 640 non-AF) | AF, nhịp xoang |
-| Fuwai, phần công khai (Liu và cộng sự) | 91 | PPG, 100 Hz, đã lọc sẵn | 46.827 đoạn 10 giây | 6 loại nhịp: xoang, PAC, PVC, SVT, VT, AF |
+| Fuwai, phần công khai (Liu và cộng sự) | 91 | PPG, 100 Hz, đã lọc sẵn | 46.827 đoạn 10 giây (tác giả đã bỏ đoạn nhiễu, 19,4% của bộ đầy đủ) | 6 loại nhịp: xoang, PAC, PVC, SVT, VT, AF |
 | VitalDB arrhythmia | 473 | Chỉ dùng thời điểm nhịp và nhãn nhịp, không có PPG | 46.112 cửa sổ 10 giây | 10 loại nhịp |
 
 Dữ liệu gốc không nằm trong kho này. README ghi chỗ tải từng bộ. Phần công khai của Fuwai không ghi giấy phép, nên ở đây chỉ có bảng tổng hợp và ba đoạn ví dụ trong Fig. 5.
@@ -56,6 +60,10 @@ Dữ liệu gốc không nằm trong kho này. README ghi chỗ tải từng b�
 | ECG-4 | 4 đặc trưng khoảng RR từ ECG, chỉ để tham chiếu |
 
 **Mô hình.** Logistic Regression (LR), Random Forest (RF), SVM, gradient boosting (GB) và một CNN một chiều 75.921 tham số.
+
+**Phương pháp đã công bố để đối chứng.** COSEn (Lake và Moorman 2011) và bộ ba RMSSD, Shannon entropy, turning point ratio (Dash và cộng sự 2009) được viết lại và chạy trên cùng bệnh nhân, cùng cách chia. Cả hai vốn làm cho khoảng RR của ECG.
+
+**Hiệu chuẩn.** Độ dốc hiệu chuẩn (lý tưởng bằng 1), tỷ số số đoạn AF dự đoán trên số đoạn AF thật, Brier, ECE, và độ nhạy khi giữ độ đặc hiệu 90% và 95%. Để mô phỏng một bệnh viện mới, xác suất của mô hình học trên MIMIC được chỉnh bằng hồi quy logistic hai tham số trên k bệnh nhân của Fuwai (k từ 3 đến 40), rồi thử trên những người còn lại, lặp 100 lần.
 
 **Kiểm định.** 5-fold, mọi đoạn của một bệnh nhân luôn nằm trong cùng một fold. Trong 7 người của mỗi fold MIMIC có 3 hoặc 4 người AF. Việc chia được lặp lại 50 lần (CNN 10 lần). Có thêm leave-one-patient-out và nested cross-validation. Khoảng tin cậy 95% tính bằng bootstrap theo bệnh nhân, 2.000 lần.
 
@@ -136,6 +144,19 @@ Mô hình tách rất tốt AF khỏi nhịp xoang, nhưng kém với ngoại t�
 
 *Fig. 6. Vai trò của thứ tự các nhịp.*
 
+**So với phương pháp đã công bố, chạy trên cùng dữ liệu**
+
+| Dữ liệu học | Phương pháp | Nhịp xoang | PAC, PVC | SVT, VT | Tất cả nhịp khác |
+| --- | --- | ---: | ---: | ---: | ---: |
+| MIMIC | COSEn | 0,986 [0,976; 0,993] | 0,741 [0,696; 0,783] | 0,899 [0,865; 0,929] | 0,898 [0,875; 0,919] |
+| MIMIC | RMSSD, entropy, TPR | 0,972 [0,955; 0,985] | 0,798 [0,752; 0,839] | 0,863 [0,814; 0,911] | 0,898 [0,870; 0,921] |
+| VitalDB (RR) | COSEn | 0,986 [0,976; 0,993] | 0,743 [0,699; 0,784] | 0,899 [0,864; 0,928] | 0,898 [0,875; 0,919] |
+| VitalDB (RR) | RMSSD, entropy, TPR | 0,967 [0,947; 0,981] | 0,811 [0,764; 0,850] | 0,872 [0,825; 0,917] | 0,901 [0,873; 0,924] |
+| MIMIC và Fuwai | COSEn | 0,955 [0,914; 0,985] | 0,741 [0,699; 0,783] | 0,896 [0,849; 0,932] | 0,897 [0,867; 0,923] |
+| MIMIC và Fuwai | RMSSD, entropy, TPR | 0,947 [0,911; 0,973] | 0,800 [0,757; 0,839] | 0,862 [0,792; 0,916] | 0,898 [0,870; 0,923] |
+
+*AUC [KTC 95%] trên 91 người Fuwai, trừ hai dòng cuối là 126 người. Với cùng dữ liệu học, cả bốn mô hình Sequence-26 đều hơn hai phương pháp này ở phép thử với PAC, PVC, và mọi khoảng tin cậy của chênh lệch đều nằm trên 0.*
+
 ### 5.6. Huấn luyện chung trên 126 người
 
 | Đặc trưng | Mô hình | AUC [KTC 95%] | Recall | Specificity | Precision | F1 | Accuracy |
@@ -148,6 +169,20 @@ Mô hình tách rất tốt AF khỏi nhịp xoang, nhưng kém với ngoại t�
 | Sequence-26 và dạng sóng | CNN + GB | 0,971 [0,959; 0,981] | 0,920 | 0,912 | 0,865 | 0,892 | 0,915 |
 
 *Đoạn 10 giây, 5-fold tách theo bệnh nhân, trung bình 10 lần chia.*
+
+**Báo động giả vì ngoại tâm thu**
+
+| Mô hình | Recall (AF) | PAC và PVC [KTC 95%] | PAC | PVC | SVT, VT | Nhịp xoang |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| RF, PPG-9 | 85,8 | 44,3 [38,0; 51,0] | 51,9 | 38,8 | 15,4 | 4,6 |
+| COSEn | 88,9 | 40,3 [32,7; 47,4] | 47,9 | 34,8 | 16,4 | 5,4 |
+| RMSSD, entropy, TPR | 87,8 | 41,1 [35,4; 46,7] | 44,3 | 38,8 | 24,2 | 8,7 |
+| RF, Sequence-26 | 87,8 | 27,9 [22,0; 34,2] | 37,0 | 21,3 | 11,4 | 4,0 |
+| GB, Sequence-26 | 90,1 | 32,9 [26,7; 39,2] | 40,9 | 27,0 | 13,5 | 4,6 |
+| CNN, dạng sóng | 89,6 | 17,0 [12,5; 21,9] | 24,3 | 11,7 | 6,5 | 8,4 |
+| CNN + GB | 92,0 | 19,7 [14,5; 25,8] | 29,3 | 12,7 | 8,1 | 5,1 |
+
+*Tỷ lệ đoạn bị gọi là AF ở ngưỡng 0,5, tính theo %. Trung bình 10 lần chia, 126 người.*
 
 ### 5.7. Cùng 45 người kiểm tra với Liu và cộng sự
 
@@ -169,7 +204,41 @@ Bỏ nhóm AR, AUC thay đổi từ −0,006 đến +0,005. Bỏ nhóm Hilbert, 
 
 *Fig. S8. Mức quan trọng của từng đặc trưng trong Random Forest.*
 
-### 5.9. Chạy trên vi điều khiển
+### 5.9. Hiệu chuẩn xác suất
+
+| Phép thử | Đặc trưng | Mô hình | Độ dốc [KTC 95%] | Dự đoán/thật | Brier | ECE | Sens. 90% | Sens. 95% |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Học chung | PPG-9 | RF | 0,90 [0,79; 1,05] | 1,02 | 0,103 | 0,013 | 0,75 | 0,55 |
+| Học chung | Sequence-26 | RF | 0,96 [0,83; 1,15] | 1,01 | 0,082 | 0,010 | 0,87 | 0,71 |
+| Học chung | Sequence-26 | GB | 0,83 [0,73; 0,96] | 1,07 | 0,086 | 0,034 | 0,86 | 0,69 |
+| Học chung | Dạng sóng | CNN | 0,59 [0,52; 0,69] | 1,05 | 0,077 | 0,045 | 0,90 | 0,78 |
+| Học chung | Sequence-26 và dạng sóng | CNN + GB | 1,10 [0,96; 1,32] | 1,06 | 0,065 | 0,024 | 0,93 | 0,85 |
+| MIMIC → Fuwai | PPG-9 | RF | 0,55 [0,47; 0,64] | 1,40 | 0,155 | 0,139 | 0,57 | 0,32 |
+| MIMIC → Fuwai | Sequence-26 | RF | 0,59 [0,48; 0,74] | 1,22 | 0,110 | 0,081 | 0,80 | 0,57 |
+| MIMIC → Fuwai | Sequence-26 | GB | 0,38 [0,32; 0,45] | 1,25 | 0,128 | 0,113 | 0,74 | 0,39 |
+| MIMIC → Fuwai | Dạng sóng | CNN | 0,25 [0,19; 0,31] | 1,81 | 0,286 | 0,287 | 0,23 | 0,11 |
+
+*"Học chung": 126 người của hai bệnh viện, tách bệnh nhân. "MIMIC → Fuwai": học trên MIMIC, thử trên 91 người Fuwai. Độ dốc nhỏ hơn 1 nghĩa là xác suất quá cực đoan. "Dự đoán/thật" lớn hơn 1 nghĩa là mô hình đoán quá nhiều AF.*
+
+Sau khi học chung hai bệnh viện, Random Forest có xác suất khá đúng. CNN quá tự tin. Mang mô hình học trên MIMIC sang Fuwai thì xác suất bị cao quá, kể cả với Sequence-26 là bộ có AUC tốt ở đó.
+
+| Mô hình | Chưa chỉnh | 3 người | 5 người | 10 người | 20 người | 40 người |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| RF, PPG-9 | 0,140 | 0,116 [0,040; 0,293] | 0,079 [0,039; 0,208] | 0,070 [0,033; 0,172] | 0,059 [0,036; 0,134] | 0,055 [0,035; 0,108] |
+| LR, Sequence-26 | 0,062 | 0,094 [0,033; 0,255] | 0,065 [0,024; 0,172] | 0,055 [0,020; 0,125] | 0,040 [0,016; 0,095] | 0,037 [0,015; 0,075] |
+| RF, Sequence-26 | 0,083 | 0,105 [0,030; 0,257] | 0,075 [0,029; 0,195] | 0,064 [0,028; 0,151] | 0,050 [0,027; 0,102] | 0,048 [0,029; 0,085] |
+| GB, Sequence-26 | 0,114 | 0,106 [0,038; 0,261] | 0,081 [0,030; 0,193] | 0,065 [0,027; 0,162] | 0,050 [0,026; 0,110] | 0,044 [0,026; 0,088] |
+| CNN | 0,289 | 0,155 [0,071; 0,340] | 0,117 [0,065; 0,301] | 0,100 [0,061; 0,213] | 0,079 [0,057; 0,172] | 0,083 [0,054; 0,141] |
+
+*ECE trung vị trên những người còn lại, trong ngoặc là phân vị 5% và 95% của 100 lần chọn ngẫu nhiên.*
+
+Với 3 người, kết quả tùy vào việc chọn trúng ai. Với khoảng 20 người thì ổn định. Hiệu chuẩn không làm AUC thay đổi. Nó chỉ sửa xác suất và dời điểm cân bằng giữa độ nhạy và độ đặc hiệu. Với CNN học trên MIMIC, vốn có AUC thấp ở Fuwai, recall sau khi chỉnh chỉ còn 53%. Muốn dùng CNN ở nơi mới thì phải học lại với dữ liệu nơi đó.
+
+![Fig. S9](figures/figS9_calibration.png)
+
+*Fig. S9. Hiệu chuẩn trước và sau khi chỉnh.*
+
+### 5.10. Chạy trên vi điều khiển
 
 | Mô hình | Flash (KB) | RAM (KB) | Triệu chu kỳ | Thời gian (ms) | Phần của 30 giây |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -187,6 +256,8 @@ Sample entropy của dạng sóng chiếm 89% thời gian. Bản C và bản Pyt
 
 - Mới có 126 người có PPG, và chỉ 35 người có tín hiệu gốc kèm ECG.
 - PPG đo ở đầu ngón tay của người nằm viện. Kết quả không áp dụng cho đồng hồ đeo tay.
+- MIMIC và phần công khai của Fuwai không ghi tuổi, giới, màu da của từng người, nên chưa kiểm tra được mô hình có công bằng giữa các nhóm hay không.
+- Ngoại tâm thu vẫn bị nhầm: khoảng một phần năm số đoạn PAC, PVC bị gọi là AF ở mô hình tốt nhất.
 - VitalDB mới có nhịp tim, chưa có sóng PPG. Nhãn AF của bộ này gộp cả cuồng nhĩ.
 - PPG-9, cổng chất lượng, GB, CNN và đặc trưng thứ tự nhịp được thêm sau khi đã biết kết quả ban đầu, nên là kết quả thăm dò.
 - Chưa rõ nguyên nhân chính làm CNN kém trên MIMIC.
