@@ -78,6 +78,16 @@ class Clusters:
         return np.diag(self.pairs(s))[ok] / (self.n1 * self.n0)[ok]
 
 
+def within_hospitals(frame):
+    """Resampling weights of the pooled patients: drawn within each hospital, and in MIMIC within each class."""
+    known = {}
+    for name in frame.dataset.unique():
+        part = frame[frame.dataset == name]
+        t = Clusters(part.target.to_numpy(int), part.patient_id.to_numpy(), name == "MIMIC")
+        known |= {g: t.w[:, i] for i, g in enumerate(t.names)}
+    return np.column_stack([known[g] for g in np.unique(frame.patient_id)])
+
+
 def interval(values, name):
     lo, hi = np.nanpercentile(values[1:], [2.5, 97.5])
     return {name: values[0], f"{name}_lo": lo, f"{name}_hi": hi}

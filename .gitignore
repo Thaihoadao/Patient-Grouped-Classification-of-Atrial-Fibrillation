@@ -7,3 +7,6 @@ MIMIC-III/analysis_results/random_forest_model.joblib
 MIMIC-III/archive
 MIMIC-III/external/
 MIMIC-III/analysis_results/external_cache/
+MIMIC-III/embedded/build/
+MIMIC-III/embedded/model_*.h
+MIMIC-III/embedded/tables.h

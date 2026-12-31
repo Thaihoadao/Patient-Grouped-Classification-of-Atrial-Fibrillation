@@ -9,3 +9,4 @@ neurokit2==0.2.12
 joblib==1.6.0
 torch==2.16.0      # extra_models and export_models only; the CPU build is enough
 skops==0.16.0      # stored scikit-learn models
+# embedded stage only: unicorn==2.1.4 capstone==5.0.9 pyelftools==0.33, plus gcc-arm-none-eabi and qemu-system-arm

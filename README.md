@@ -1,12 +1,13 @@
-# Patient-grouped evaluation of AF detection from PPG in 126 patients from two hospitals
+# Patient-grouped evaluation of AF detection from PPG on three public datasets
 
 Code and result tables for the paper "Data Splitting, Signal Quality, and Premature Beats
-in PPG-Based Detection of Atrial Fibrillation: A Patient-Grouped Evaluation of 126 Patients
-From Two Hospitals". The first dataset is MIMIC PERform AF: 35 critically ill adults
+in PPG-Based Detection of Atrial Fibrillation: A Patient-Grouped Evaluation on Three Public
+Datasets". The first dataset is MIMIC PERform AF: 35 critically ill adults
 (19 AF, 16 non-AF), 20 minutes of simultaneous PPG and ECG each, cut into 1,400
 non-overlapping 30-s epochs. The second is the public part of the Fuwai dataset: 91
-patients, 46,827 PPG segments of 10 s with six rhythm labels. Patients are never shared between training and
-test data, except in one experiment that measures what happens if they are, and all
+patients, 46,827 PPG segments of 10 s with six rhythm labels. The third is the VitalDB
+arrhythmia database, of which only the beat times and rhythm labels of 473 patients are used.
+Patients are never shared between training and test data, except in one experiment that measures what happens if they are, and all
 confidence intervals resample patients.
 
 ## Paper
@@ -39,7 +40,11 @@ git clone --depth 1 https://github.com/zdzdliu/PPGArrhythmiaDetection MIMIC-III/
 
 91 patients, 46,827 PPG segments of 10 s with six rhythm labels. That repository states no
 license, so its signals and features per segment are not included here, only summary tables
-and three example segments in Fig. 4. Without it, the stage `external_validation` is skipped.
+and three example segments in Fig. 5. Without it, the stages that need it are skipped.
+
+For the interval sequences, download version 1.0.0 of the VitalDB arrhythmia database (CC BY 4.0,
+<https://doi.org/10.13026/axd6-wm13>) and unpack it as `MIMIC-III/external/VitalDB_arrhythmia/`
+(`metadata.csv` and `Annotation_Files/`). The waveforms are not needed.
 
 ## Run
 
@@ -47,7 +52,7 @@ and three example segments in Fig. 4. Without it, the stage `external_validation
 cd MIMIC-III
 python -m venv .venv && source .venv/bin/activate     # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-python main.py                                        # everything, about 5 h on 2 cores, most of it for the second dataset
+python main.py                                        # everything, about 6 h on 2 cores, most of it for the second dataset
 ```
 
 Single stages, for example `python main.py --stages patient_statistics,paper_figures`:
@@ -59,12 +64,18 @@ Single stages, for example `python main.py --stages patient_statistics,paper_fig
 | `ecg_check` | `ecg_rhythm_check.csv`, `segment_count_check.csv` | P-wave repeatability (Section IV), segment counts (Section V) |
 | `patient_statistics` | `patient_level_statistics.csv` | Table S2, Fig. S2 |
 | `machine_learning` | `cv_*.csv`, `feature_importance.csv` | fold metrics, RF importance |
-| `evaluation` | `eval_*.csv` | Tables II, S3, S5; Figs. 2, S3 |
+| `evaluation` | `eval_*.csv` | Tables II, S3, S5; Figs. 2, 3, S3 |
 | `nested` | `eval_nested.csv` | Table S3 |
 | `extra_models` | `extra_*.csv` | gradient boosting and CNN in Tables II, III, S3-S5; needs PyTorch |
 | `split_gain` | `eval_split_gain.csv`, `eval_split_partitions.csv` | gain from random splitting: Tables III, S4; Fig. S4 |
-| `external_validation` | `external_*.csv` | second hospital and joint training: Tables III, IV, S6-S9; Figs. 4, S4; needs PyTorch |
-| `paper_figures` | `paper_figures/*.png` | Figs. 2-4, S1-S4, plus RF importance (not in the paper) |
+| `external_validation` | `external_*.csv` | second hospital and joint training: Tables III, IV, S6-S9; Figs. 5, S4; needs PyTorch |
+| `prv_check` | `prv_hrv_*.csv` | PP against RR intervals: Section IV-A, Table S12, Fig. S5 |
+| `feature_groups` | `feature_groups.csv`, `ar_precision_check.csv` | Table S14, Fig. S6 |
+| `rhythm_study` | `vitaldb_*.csv`, `sequence_joint.csv` | interval sequences: Tables S16, S17, S19; Fig. 6 |
+| `official_split` | `external_official_split.csv`, `official_split_metrics.csv` | test patients of Liu et al.: Table V; needs PyTorch |
+| `full_metrics` | `full_metrics.csv`, `fold_composition.csv`, `paired_sequence_differences.csv` | Tables S10, S13, S15; Fig. 2 |
+| `embedded` | `embedded_*.csv` | C version on an emulated Cortex-M4: Tables VI, S18 |
+| `paper_figures` | `paper_figures/*.png` | Figs. 2-6, S1-S6, plus RF importance (not in the paper) |
 | `export_models` | `../models/` | models trained on all patients; needs PyTorch |
 | `statistics`, `visualization`, `benchmark` | older epoch-level tests, plots, timing | background only |
 
@@ -84,6 +95,19 @@ it AF, non-AF or uninterpretable. See `MIMIC-III/models/README.md` before using 
 
 Fig. 1 of the paper is a draw.io drawing: `paper/fig1_methods.drawio`.
 
+## Microcontroller version
+
+`MIMIC-III/embedded/` holds the whole chain in C (single precision, no heap): filter, 20
+features, and one of the stored models per program. It needs `gcc-arm-none-eabi`,
+`qemu-system-arm`, `make`, and the Python packages `unicorn`, `capstone`, `pyelftools`.
+
+```bash
+python main.py --stages embedded          # writes the C headers, builds, runs, compares with Python
+```
+
+The firmware runs in QEMU on an STM32F405 (1 MB flash, 128 KB SRAM). The run times are estimates
+from the executed instructions. Nothing has been measured on a real board.
+
 ## Notes
 
 * `eval_epoch_split_leakage.csv` and the shuffled part of `eval_split_*.csv` deliberately mix patients between training and test
@@ -97,5 +121,6 @@ Fig. 1 of the paper is a draw.io drawing: `paper/fig1_methods.drawio`.
 * The external validation was designed before any model was scored on the second dataset.
   The comparison with premature beats alone, the experiment with one label per patient and
   the joint training were added after the first results.
+* The sequence features were defined after the errors on premature beats were known, but before they were computed on any dataset.
 * `extra_cnn_simulation.csv` is a check on simulated pulses that is no longer in the paper.
 * `ecg_check` is a signal measurement, not a clinical reading of the ECG.

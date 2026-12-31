@@ -14,7 +14,8 @@ from pipeline import (
 STAGE_ORDER = (
     "cohort", "preprocess", "features", "refined_features", "ecg_check", "visualization",
     "statistics", "patient_statistics", "machine_learning", "evaluation",
-    "nested", "extra_models", "split_gain", "external_validation", "paper_figures", "export_models", "benchmark",
+    "nested", "extra_models", "split_gain", "external_validation", "prv_check", "feature_groups", "rhythm_study",
+    "official_split", "full_metrics", "export_models", "embedded", "paper_figures", "benchmark",
 )
 ALIASES = {
     "prep": "preprocess",
@@ -106,6 +107,31 @@ def run(stages, archive_dir, output_dir, force_stages=(),
                 external_validation.run(output_dir)
             else:
                 print(f"Skipped: the Fuwai segments are not in {external_data.FUWAI_DIR} (see README).")
+        elif stage == "prv_check":
+            from pipeline import prv_check
+            prv_check.run(archive_dir, output_dir)
+        elif stage == "feature_groups":
+            from pipeline import ar_check, feature_groups
+            feature_groups.run(output_dir)
+            ar_check.run(output_dir)
+        elif stage in ("rhythm_study", "official_split", "full_metrics"):
+            from pipeline import external_data, full_metrics, official_split, rhythm_study
+            if not external_data.FUWAI_DIR.exists():
+                print(f"Skipped: the Fuwai segments are not in {external_data.FUWAI_DIR} (see README).")
+            elif stage == "rhythm_study":
+                rhythm_study.run(out=output_dir)
+            elif not (output_dir / "external_cache" / "Fuwai_pp_10s.csv").exists():
+                print("Skipped: run the stage rhythm_study first.")
+            elif stage == "official_split":
+                official_split.run(output_dir)
+                official_split.with_sequences(output_dir)
+            else:
+                full_metrics.run(output_dir)
+                full_metrics.paired(output_dir)
+        elif stage == "embedded":
+            from pipeline import embedded_check
+            embedded_check.run(output_dir)
+            embedded_check.latency(output_dir)
         elif stage == "export_models":
             from pipeline import saved_models
             saved_models.export(archive_dir, output_dir)

@@ -1,4 +1,4 @@
-"""Figs. 2-5 of the paper and S1-S2 of the supplement, drawn from saved outputs and the raw recordings.
+"""Figs. 2-6 of the paper and S1-S6 of the supplement, drawn from saved outputs and the raw recordings.
 
 Fig. 1 is a draw.io drawing, see paper/fig1_methods.drawio.
 """
@@ -68,8 +68,8 @@ def fig_signals(archive_dir=ARCHIVE_DIR):
         if col == 0:
             ax.legend(loc="upper right", handletextpad=0.2)
         ax = axes[1, col]
-        for idx, lab, c, m, ls in ((beats, "PPG pulse interval", color, marker, "-"),
-                                   (rpk, "ECG RR interval", INK, "x", ":")):
+        for idx, lab, c, m, ls in ((beats, "PP interval (PPG)", color, marker, "-"),
+                                   (rpk, "RR interval (ECG)", INK, "x", ":")):
             ax.plot(t[idx[1:]], np.diff(idx) / fs, m, ls=ls, color=c, ms=3.2, lw=0.8, label=lab)
         ax.set(xlabel="Time (s)", ylabel="Interval (s)" if col == 0 else "",
                ylim=(0.2, 1.95), yticks=(0.5, 1.0, 1.5), xlim=(-0.5, 30.5))
@@ -337,10 +337,197 @@ def fig_importance(output_dir=OUTPUT_DIR):
     return fig
 
 
+def mean_roc(y, scores, grid=np.linspace(0, 1, 201)):
+    """Average of the ROC curves of several partitions at fixed false-positive rates."""
+    curves = [np.interp(grid, *roc_curve(y, v)[:2]) for v in scores]
+    return grid, np.r_[0, np.mean(curves, axis=0)[1:]]
+
+
+CURVES = {**MODELS, "gradient_boosting": ("GB", ORANGE, (0, (4, 1, 1, 1, 1, 1)), "^"), "cnn": ("CNN", INK, ":", "x")}
+JOINT = (("sequence and waveform", "mean of GB and CNN", "CNN+GB", ORANGE, "-"), ("waveform", "cnn", "CNN", INK, ":"),
+         ("PPG-9 + sequence", "random_forest", "RF+seq.", BLUE, "--"), ("PPG-20", "random_forest", "RF, PPG-20", GREEN, "-."))
+
+
+def fig_roc(output_dir=OUTPUT_DIR):
+    """ROC curves and confusion matrices, always for patients that were not used for training."""
+    from pipeline.external_validation import at_most
+    keys = ["patient_id", "record_id", "target", "window_index"]
+    a = pd.read_csv(output_dir / "eval_oof_scores.csv").merge(pd.read_csv(output_dir / "extra_oof_scores.csv"), on=keys)
+    m = pd.read_csv(output_dir / "full_metrics.csv").set_index(["test", "features", "model"])
+    cache = output_dir / "external_cache"
+    y = np.concatenate([(lambda f: f.target.to_numpy()[at_most(f)])(pd.read_csv(cache / f"{n}_features.csv", usecols=["patient_id", "target"]))
+                        for n in ("MIMIC", "Fuwai")])
+    fig = plt.figure(figsize=(FULL, 2.55), layout="constrained")
+    left, right = fig.add_gridspec(1, 2, width_ratios=[2.0, 1.15])
+    axes = [fig.add_subplot(g) for g in left.subgridspec(1, 2)]
+    for model, (name, color, line, _) in CURVES.items():
+        column = f"{'PPG waveform' if model == 'cnn' else 'PPG-20 (baseline)'}|{model}"
+        fpr, tpr, _ = roc_curve(a.target, a[column])
+        axes[0].plot(fpr, tpr, color=color, ls=line, lw=1.1, label=f"{name} ({roc_auc_score(a.target, a[column]):.3f})")
+    for features, model, name, color, line in JOINT:
+        load_ = lambda f, m: [np.load(cache / "oof" / f"both_{f}_{m}_apart_{k}.npy") for k in range(10)]
+        s = load_(features, model) if not model.startswith("mean") else [
+            (u + v) / 2 for u, v in zip(load_("sequence-26", "gradient_boosting"), load_("waveform", "cnn"))]
+        axes[1].plot(*mean_roc(y, s), color=color, ls=line, lw=1.1, label=f"{name} ({m.loc[('126 patients, 10 s', features, model), 'auc']:.3f})")
+    for ax, tag, title in zip(axes, "ab", ("MIMIC, 35 patients, 30-s epochs", "Both hospitals, 126 patients, 10-s epochs")):
+        ax.plot([0, 1], [0, 1], color=PALE, lw=0.7, zorder=0)
+        ax.set(xlabel="1 \u2212 specificity", ylabel="Sensitivity" if tag == "a" else "", xlim=(-0.01, 1), ylim=(0, 1.01), aspect="equal")
+        ax.set_title(title, fontsize=7.5)
+        ax.legend(title="Model (AUC)", loc="lower right", fontsize=6.8, title_fontsize=6.8, handlelength=2.1, borderpad=0.1, labelspacing=0.25)
+        letter(ax, tag, dx=-0.23, dy=1.03)
+    cells = right.subgridspec(2, 2, hspace=0.12, wspace=0.02)
+    shown = (("MIMIC, 30 s", "PPG-20", "random_forest", "RF, MIMIC"), ("MIMIC, 30 s", "PPG-20", "svm", "SVM, MIMIC"),
+             ("126 patients, 10 s", "PPG-9 + sequence", "random_forest", "RF+seq., both"), ("126 patients, 10 s", "sequence and waveform", "mean of GB and CNN", "CNN+GB, both"))
+    for k, (test, features, model, title) in enumerate(shown):
+        ax, r = fig.add_subplot(cells[k // 2, k % 2]), m.loc[(test, features, model)]
+        table = np.array([[r.tn, r.fp], [r.fn, r.tp]])
+        share = table / table.sum(axis=1, keepdims=True)
+        ax.imshow(share, cmap="Blues", vmin=0, vmax=1.25, aspect="auto")
+        for i in range(2):
+            for j in range(2):
+                ax.text(j, i, f"{table[i, j]:,.0f}\n{100 * share[i, j]:.0f}%", ha="center", va="center", fontsize=7,
+                        color="white" if share[i, j] > 0.6 else INK)
+        ax.set_xticks((0, 1), ("non-AF", "AF") if k > 1 else ("", ""))
+        ax.set_yticks((0, 1), ("non-AF", "AF") if k % 2 == 0 else ("", ""), rotation=90, va="center")
+        ax.tick_params(length=0)
+        ax.set_title(title, fontsize=7.5, pad=3)
+        for side in ax.spines.values():
+            side.set_visible(False)
+        if k > 1:
+            ax.set_xlabel("Predicted", labelpad=1)
+        if k % 2 == 0:
+            ax.set_ylabel("Reference", labelpad=1)
+        if k == 0:
+            letter(ax, "c", dx=-0.36, dy=1.02)
+    return fig
+
+
+def fig_sequence(output_dir=OUTPUT_DIR):
+    """Why the order of the intervals helps: VitalDB medians, tests on Fuwai, and window length."""
+    cache = output_dir / "external_cache"
+    fig, axes = plt.subplots(1, 3, figsize=(FULL, 2.6), layout="constrained", width_ratios=[1, 1.35, 1])
+    v = pd.read_csv(cache / "VitalDB_rr_10s.csv")
+    v = v[v.bad == 0]
+    v["kind"] = v.rhythm.map({"N": "Normal rhythm", "AFIB/AFL": "AF or flutter", "Patterned Atrial Ectopy": "Patterned ectopy",
+                              "Patterned Ventricular Ectopy": "Patterned ectopy"})
+    each = v.dropna(subset=["kind"]).groupby(["kind", "patient_id"])[["rr_cv", "sample_entropy"]].median()
+    ax = axes[0]
+    for kind, color, marker in (("Normal rhythm", BLUE, "o"), ("Patterned ectopy", GREEN, "s"), ("AF or flutter", ORANGE, "^")):
+        d = each.loc[kind]
+        ax.plot(d.rr_cv, d.sample_entropy, marker, color=color, ms=2.6, mew=0, alpha=0.65, label=kind)
+    ax.set(xlabel="CV of the RR intervals", ylabel="Sample entropy of the intervals", xlim=(-0.01, 0.62), ylim=(-0.12, 3.6))
+    ax.legend(loc="upper right", handletextpad=0.1, markerscale=1.6, borderpad=0)
+    t = pd.read_csv(output_dir / "vitaldb_to_ppg.csv")
+    old = pd.read_csv(output_dir / "external_test.csv")
+    old = old[(old.train == "MIMIC") & (old.test == "Fuwai") & (old.features == "PPG-9")].rename(columns={"comparison": "against"})
+    new = t[(t.test == "Fuwai")]
+    ways = (("PPG-9, trained on MIMIC PPG", old, GREY, "s"),
+            ("4 interval features, MIMIC PPG", new[(new.train == "MIMIC PPG") & (new.features == "interval-4")], GREEN, "D"),
+            ("26 sequence features, MIMIC PPG", new[(new.train == "MIMIC PPG") & (new.features == "sequence-26")], BLUE, "o"),
+            ("26 sequence features, VitalDB ECG", new[(new.train == "VitalDB ECG") & (new.features == "sequence-26")], ORANGE, "^"))
+    ax = axes[1]
+    against = (("AF vs sinus rhythm", "Sinus\nrhythm"), ("AF vs PAC and PVC", "PAC,\nPVC"), ("AF vs SVT and VT", "SVT,\nVT"), ("AF vs all others", "All\nothers"))
+    for i, (name, d, color, marker) in enumerate(ways):
+        d = d[d.model == "gradient_boosting"].set_index("against")
+        for j, (k, _) in enumerate(against):
+            at = j + (i - 1.5) * 0.18
+            ax.plot([at, at], [d.loc[k, "auc_lo"], d.loc[k, "auc_hi"]], color=color, lw=0.9)
+            ax.plot(at, d.loc[k, "auc"], marker, color=color, ms=3.8 if marker != "D" else 3.2, label=name if j == 0 else None)
+    for j in range(3):
+        ax.plot([j + 0.5] * 2, [0.58, 1.01], color=PALE, lw=0.4)
+    ax.set_xticks(range(4), [x for _, x in against])
+    ax.tick_params(axis="x", length=0)
+    ax.set(xlim=(-0.5, 3.5), ylim=(0.4, 1.01), ylabel="AUC on Fuwai PPG (AF against \u2026)")
+    ax.legend(loc="lower left", fontsize=6.8, handletextpad=0.2, labelspacing=0.25, borderpad=0.1)
+    w = pd.read_csv(output_dir / "vitaldb_rhythm.csv")
+    ax = axes[2]
+    for features, name, color, marker in (("sequence-26", "26 features", BLUE, "o"), ("interval-4", "4 features", GREEN, "D")):
+        for against, line, short in (("all others", "-", "all others"), ("patterned ectopy", "--", "patterned ectopy")):
+            d = w[(w.features == features) & (w.against == against) & (w.model == "gradient_boosting")].sort_values("seconds")
+            at = np.log2(d.seconds / 10) + (0.04 if marker == "o" else -0.04)
+            ax.plot(at, d.auc, marker=marker, ls=line, color=color, lw=1, ms=3.4, label=f"{name}, {short}")
+            ax.vlines(at, d.auc_lo, d.auc_hi, color=color, lw=0.7)
+    ax.set_xticks(np.log2(np.array([10, 30, 60, 120]) / 10), ("10", "30", "60", "120"))
+    ax.set(xlabel="Window length (s)", ylabel="AUC on VitalDB RR intervals", ylim=(0.6, 1.01))
+    ax.legend(loc="lower right", fontsize=6.8, handlelength=2.3, labelspacing=0.25, borderpad=0.1)
+    for ax, tag, dx in zip(axes, "abc", (-0.2, -0.17, -0.22)):
+        letter(ax, tag, dx=dx, dy=1.03)
+    return fig
+
+
+def fig_prv(output_dir=OUTPUT_DIR):
+    """Pulse intervals of the PPG against RR intervals of the ECG (33 recordings with a usable pulse)."""
+    from pipeline.prv_check import FAILED
+    b = pd.read_csv(output_dir / "external_cache" / "prv_hrv_beats.csv")
+    p = pd.read_csv(output_dir / "prv_hrv_by_patient.csv")
+    b, p = b[~b.patient_id.isin(FAILED)], p[~p.patient_id.isin(FAILED)]
+    fig, axes = plt.subplots(1, 4, figsize=(FULL, 2.3), layout="constrained", width_ratios=[1, 1, 0.95, 1])
+    for ax, label, tag in zip(axes, (0, 1), "ab"):
+        d, (name, color, _) = b[b.target == label], CLASS[label]
+        gap = 1000 * (d.pp - d.rr)
+        ax.hexbin(d.rr, gap, gridsize=45, extent=(0.3, 1.6, -150, 150), bins="log", cmap="Blues" if label == 0 else "Oranges", linewidths=0.1)
+        lo, hi = np.percentile(gap, [2.5, 97.5])
+        for v in (lo, hi):
+            ax.axhline(v, color=INK, lw=0.7, ls="--")
+        ax.text(1.58, hi + 6, f"{hi:.0f} ms", ha="right", fontsize=7)
+        ax.text(1.58, lo - 16, f"\u2212{-lo:.0f} ms", ha="right", fontsize=7)
+        ax.set(xlabel="RR interval (s)", ylabel="PP \u2212 RR (ms)" if label == 0 else "", xlim=(0.3, 1.6), ylim=(-150, 150))
+        ax.set_title(name, fontsize=8)
+        letter(ax, tag, dx=-0.42 if label == 0 else -0.2, dy=1.03)
+    axes[1].tick_params(labelleft=False)
+    ax = axes[2]
+    for i, (label, column) in enumerate(((0, "missed_beats"), (1, "missed_beats"), (1, "missed_after_other"), (1, "missed_after_short"))):
+        v = np.sort(100 * p.loc[p.target == label, column].dropna())
+        ax.plot(i + (np.arange(len(v)) % 5 - 2) * 0.09, v, CLASS[label][2], color=CLASS[label][1], ms=2.8, alpha=0.7, mew=0)
+        ax.plot([i - 0.3, i + 0.3], [np.median(v)] * 2, color=INK, lw=1.3)
+    ax.set_xticks(range(4), ("Non-AF,\nall", "AF,\nall", "AF, not\nshort", "AF,\nshort"), fontsize=6.8)
+    ax.set(ylabel="R peaks without a pulse (%)", ylim=(-2, 82), xlim=(-0.5, 3.5))
+    letter(ax, "c", dx=-0.32, dy=1.03)
+    f = load(output_dir)
+    f = f[~f.patient_id.isin(FAILED)]
+    ax = axes[3]
+    for label, (name, color, marker) in CLASS.items():
+        d = f[f.target == label]
+        ax.plot(d.rr_cv, d.pp_cv, marker, color=color, ms=1.8, mew=0, alpha=0.4, label=name)
+    ax.plot([0, 0.6], [0, 0.6], color=INK, lw=0.7)
+    ax.set(xlabel="CV of RR intervals (ECG)", ylabel="CV of PP intervals (PPG)", xlim=(0, 0.6), ylim=(0, 0.95))
+    ax.legend(loc="upper right", handletextpad=0.1, markerscale=2.5, borderpad=0)
+    letter(ax, "d", dx=-0.38, dy=1.03)
+    return fig
+
+
+def fig_groups(output_dir=OUTPUT_DIR):
+    """Contribution of each group of baseline features."""
+    d = pd.read_csv(output_dir / "feature_groups.csv")
+    names = list(d.group.unique())
+    fig, axes = plt.subplots(1, 3, figsize=(FULL, 2.2), layout="constrained", sharey=True)
+    panels = (("alone", "AUC with this group alone", "a"), ("change", "Change in AUC without this group", "b"),
+              ("permutation_loss", "Loss of AUC after permutation", "c"))
+    lo = {"alone": "alone_min", "change": "change_min", "permutation_loss": "permutation_min"}
+    for ax, (column, label, tag) in zip(axes, panels):
+        for i, (model, (name, color, _, marker)) in enumerate((k, v) for k, v in CURVES.items() if k != "cnn"):
+            r = d[d.model == model].set_index("group").loc[names]
+            at = np.arange(len(names)) + (i - 1.5) * 0.17
+            ax.hlines(at, r[lo[column]], r[lo[column].replace("min", "max")], color=color, lw=0.8)
+            ax.plot(r[column], at, marker, color=color, ms=3.4, label=name)
+        ax.axvline(0.5 if column == "alone" else 0, color=INK, lw=0.6)
+        for j in range(len(names) - 1):
+            ax.axhline(j + 0.5, color=PALE, lw=0.4)
+        ax.set(xlabel=label)
+        ax.tick_params(axis="y", length=0)
+        letter(ax, tag, dx=-0.09, dy=1.02)
+    axes[0].set_yticks(range(len(names)), names)
+    axes[0].set_ylim(len(names) - 0.5, -0.5)
+    h, l = axes[0].get_legend_handles_labels()
+    fig.legend(h, l, loc="outside lower center", ncols=4, handletextpad=0.1)
+    return fig
+
+
 FIGURES = {
-    "fig2_patients": fig_patients, "fig3_failures": fig_failures, "fig4_external": fig_external,
+    "fig2_roc": fig_roc, "fig3_patients": fig_patients, "fig4_failures": fig_failures, "fig5_external": fig_external,
     "figS1_signals": fig_signals, "figS2_patient_features": fig_patient_features, "figS3_auc": fig_auc,
     "figS4_protocol": fig_protocol, "importance_not_in_paper": fig_importance,
+    "fig6_sequence": fig_sequence, "figS5_prv": fig_prv, "figS6_groups": fig_groups,
 }
 
 
@@ -350,8 +537,8 @@ def run(archive_dir=ARCHIVE_DIR, output_dir=OUTPUT_DIR):
     folder.mkdir(parents=True, exist_ok=True)
     for name, draw in FIGURES.items():
         argument = archive_dir if draw in (fig_signals, fig_failures) else output_dir
-        if draw is fig_external and not (Path(output_dir) / "external_cache").exists():
-            continue                       # needs the public Fuwai segments, see external_data.py
+        if draw in (fig_external, fig_roc, fig_sequence, fig_prv) and not (Path(output_dir) / "external_cache" / "Fuwai_pp_10s.csv").exists():
+            continue                       # needs the public Fuwai segments and VitalDB, see README
         fig = draw(argument)
         fig.savefig(folder / f"{name}.png")
         plt.close(fig)

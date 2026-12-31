@@ -1,0 +1,16 @@
+dataset,seed,fold,patients_with_af,patients_without_af,af_epochs,other_epochs
+MIMIC,42,1,4,3,160,120
+MIMIC,42,2,3,4,120,160
+MIMIC,42,3,4,3,160,120
+MIMIC,42,4,4,3,160,120
+MIMIC,42,5,4,3,160,120
+MIMIC 10 s,0,1,4,3,480,360
+MIMIC 10 s,0,2,4,3,480,360
+MIMIC 10 s,0,3,3,4,360,480
+MIMIC 10 s,0,4,4,3,480,360
+MIMIC 10 s,0,5,4,3,480,360
+Fuwai,0,1,13,5,695,1465
+Fuwai,0,2,14,5,683,1546
+Fuwai,0,3,13,5,656,1405
+Fuwai,0,4,14,4,672,1488
+Fuwai,0,5,14,4,715,1445
