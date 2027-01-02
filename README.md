@@ -21,6 +21,11 @@ reviewed.** Copyright stays with the authors.
 Interval Features Learned From ECG Annotations": four pages and one page of references, written to the rules of
 IEEE EMBC 2027. It is a draft and has not been submitted.
 
+**Edit in Overleaf** (log in to Overleaf first; every click makes a new, private copy, and changes there do not come back to this repository by themselves):
+
+* [Open the conference version in Overleaf](https://www.overleaf.com/docs?snip_uri=https%3A%2F%2Fraw.githubusercontent.com%2FThaihoadao%2FPatient-Grouped-Classification-of-Atrial-Fibrillation%2Fmain%2FPPG_AF_EMBC2027_Overleaf.zip&engine=pdflatex&main_document=main.tex)
+* [Open the long version and the supplement in Overleaf](https://www.overleaf.com/docs?snip_uri=https%3A%2F%2Fraw.githubusercontent.com%2FThaihoadao%2FPatient-Grouped-Classification-of-Atrial-Fibrillation%2Fmain%2FPPG_AF_IEEE_Overleaf.zip&engine=pdflatex&main_document=main.tex)
+
 ## What is where
 
 | Folder or file | Content |
@@ -33,6 +38,7 @@ IEEE EMBC 2027. It is a draft and has not been submitted.
 | [`figures/`](figures/) | All figures of the paper and the supplement as PNG |
 | [`MIMIC-III/pipeline/`](MIMIC-III/pipeline/) | Source code; all settings are in `config.py` |
 | [`MIMIC-III/main.py`](MIMIC-III/main.py), [`predict.py`](MIMIC-III/predict.py) | Run the analyses; apply a stored model |
+| [`MIMIC-III/tai_ppg_vitaldb.py`](MIMIC-III/tai_ppg_vitaldb.py) | Downloads the PPG of the annotated VitalDB cases (messages in Vietnamese); its output is not used in the paper yet |
 | [`MIMIC-III/analysis_results/`](MIMIC-III/analysis_results/) | Result tables (CSV) |
 | [`MIMIC-III/models/`](MIMIC-III/models/) | Trained models |
 | [`MIMIC-III/embedded/`](MIMIC-III/embedded/) | C version for a Cortex-M4 |
@@ -68,7 +74,11 @@ and three example segments in Fig. 5. Without it, the stages that need it are sk
 
 For the interval sequences, download version 1.0.0 of the VitalDB arrhythmia database (CC BY 4.0,
 <https://doi.org/10.13026/axd6-wm13>) and unpack it as `MIMIC-III/external/VitalDB_arrhythmia/`
-(`metadata.csv` and `Annotation_Files/`). The waveforms are not needed.
+(`metadata.csv` and `Annotation_Files/`). The waveforms are not needed for the results in the paper.
+
+To add the PPG of these patients later, run `pip install vitaldb` and
+`python tai_ppg_vitaldb.py vitaldb-arrhythmia-1.0.0.zip` in `MIMIC-III/`. The script needs access to
+`api.vitaldb.net`. It has been tested with a simulated server only, so try it with `--so-ca 3` first.
 
 ## Run
 

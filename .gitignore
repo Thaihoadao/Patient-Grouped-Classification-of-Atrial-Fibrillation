@@ -10,3 +10,5 @@ MIMIC-III/analysis_results/external_cache/
 MIMIC-III/embedded/build/
 MIMIC-III/embedded/model_*.h
 MIMIC-III/embedded/tables.h
+MIMIC-III/vitaldb_ppg/
+MIMIC-III/vitaldb_ppg_phan_*.zip
